@@ -554,7 +554,55 @@ variavel
         /* Libera a string "idade" que o lexer alocou. O strdup acima já fez uma
          * cópia para o record, então o original não é mais necessário. */
     }
-    | variavel PONTO ID                             {}
+    | variavel PONTO ID                             
+    {
+        Tipo* tipoAtributo;
+
+        if ($1->type->categoria == T_ERRO) {
+            tipoAtributo = criar_tipo(T_ERRO, NULL, NULL);
+        }
+        else if ($1->type->categoria != T_USUARIO) {
+            printErro(ERRO_SEMANTICO, yylineno, "acesso a campo '%s' em algo que nao e um tipo composto.", $3);
+            tipoAtributo = criar_tipo(T_ERRO, NULL, NULL);
+        }
+        else {
+            char nomeLigacao[32];
+            snprintf(nomeLigacao, sizeof(nomeLigacao), "%s@atributos", $1->type->nome_tipo);
+            simbolo* ligacao = buscar_simbolo(hash_table, pilha_escopos, nomeLigacao);
+
+            simbolo* atributo = NULL;
+
+            if (ligacao != NULL) {
+                char escopoAtributos[32];
+                snprintf(escopoAtributos, sizeof(escopoAtributos), "%s", ligacao->tipo->nome_tipo);
+
+                
+                push(pilha_escopos, escopoAtributos);
+                atributo = buscar_simbolo(hash_table, pilha_escopos, $3);
+                pop(pilha_escopos);
+
+                char prefixo[40];
+                sprintf(prefixo, "%s_", escopoAtributos);
+
+                if (atributo != NULL && strncmp(atributo->chave, prefixo, strlen(prefixo)) != 0) {
+                    atributo = NULL;
+                }
+            }
+
+            if (atributo == NULL) {
+                printErro(ERRO_SEMANTICO, yylineno, "o tipo '%s' não possui o atributo '%s'.", $1->type->nome_tipo, $3);
+                tipoAtributo = criar_tipo(T_ERRO, NULL, NULL);
+            }
+            else {
+                tipoAtributo = clonar_tipo(atributo->tipo);
+            }
+
+            $$ = createRecord(cat($1->code, ".", $3, "", ""), tipoAtributo);
+
+            free($3);
+            freeRecord($1);
+        }
+    }
     | variavel A_COLCHETE expressao F_COLCHETE      {}
     ;
 
