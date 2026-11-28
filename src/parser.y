@@ -285,6 +285,15 @@ novoTipoUsuario : TIPO A_CHAVE {
                     Tipo *t_usuario = criar_tipo(T_USUARIO, $6, NULL);
                     inserir_simbolo(hash_table, pilha_escopos, $6, t_usuario, CAT_TIPO_USUARIO, yylineno);
 
+                    char nomeLigacao[128];
+                    char escopoAtributos[32];
+                    snprintf(nomeLigacao, sizeof(nomeLigacao), "%s@atributos", $6);
+                    sprintf(escopoAtributos, "struct_%d", struct_counter - 1);
+
+                    Tipo *tipoLigacao = criar_tipo(T_VAZIO, escopoAtributos, NULL);   // só embrulha o nome do escopo
+                    inserir_simbolo(hash_table, pilha_escopos, nomeLigacao, tipoLigacao, CAT_TIPO_USUARIO, yylineno);
+                    liberar_tipo(tipoLigacao);   // o inserir_simbolo guardou a própria cópia
+
                     free($$->code);
                     liberar_tipo($$->type);
 
