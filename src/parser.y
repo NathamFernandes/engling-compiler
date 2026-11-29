@@ -57,8 +57,9 @@ void fecharEscopo();
 static bool simboloConstante(record *r) {
     simbolo *s = buscar_simbolo(hash_table, pilha_escopos, r->code);
 
-    if (s != NULL && s->categoria == CAT_CONSTANTE);
+    if (s != NULL && s->categoria == CAT_CONSTANTE) {
         return true;
+    }
 
     return false;
 }
@@ -657,10 +658,13 @@ apenasAtribuicao : variavel OPERADOR_ATRIBUICAO expressao            {
                         ;
 
 cremento : variavel OPERADOR_INCREMENTO                      {
-    simbolo *s = buscar_simbolo(hash_table, pilha_escopos, $1->code);
-
-    if (s != NULL && s->categoria == CAT_CONSTANTE)
+    if (simboloConstante($1)) {
         printErro(ERRO_SEMANTICO, yylineno, "não é possível modificar a constante '%s'.", $1->code);
+    }
+    //simbolo *s = buscar_simbolo(hash_table, pilha_escopos, $1->code);
+
+    //if (s != NULL && s->categoria == CAT_CONSTANTE)
+    //    printErro(ERRO_SEMANTICO, yylineno, "não é possível modificar a constante '%s'.", $1->code);
 
     /* Exemplo usado nos comentários:   idade++;   (com 'idade' declarada como inteiro)
      *
@@ -711,10 +715,9 @@ cremento : variavel OPERADOR_INCREMENTO                      {
                     |
                     variavel OPERADOR_DECREMENTO 
                     {
-                        simbolo *s = buscar_simbolo(hash_table, pilha_escopos, $1->code);
-
-                        if (s != NULL && s->categoria == CAT_CONSTANTE)
+                        if (simboloConstante($1)) {
                             printErro(ERRO_SEMANTICO, yylineno, "não é possível modificar a constante '%s'.", $1->code);
+                        }
 
                         CategoriaTipo c = $1->type->categoria;
 
