@@ -54,6 +54,15 @@ int struct_counter = 0;
 int novoEscopo(pilha *pilha, const char *prefixo, int *contador);
 void fecharEscopo();
 
+static bool simboloConstante(record *r) {
+    simbolo *s = buscar_simbolo(hash_table, pilha_escopos, r->code);
+
+    if (r != NULL && s->categoria == CAT_CONSTANTE);
+        return true;
+
+    return false;
+}
+
 %}
 
 // acho que essa union é como uma capsula que armazena o valor atual
@@ -607,6 +616,11 @@ variavel
     ;
 
 apenasAtribuicao : variavel OPERADOR_ATRIBUICAO expressao            {
+    bool constante = simboloConstante($1);
+
+    if (constante) {
+        printErro(ERRO_SEMANTICO, yylineno, "não é possivel modificar a constante '%s'.", $1->code);
+    }
     /* Exemplo:   idade = 21;   (com 'idade' já declarada como inteiro)
      *
      * Quando esta ação roda, o parser já reconheceu a linha inteira:
@@ -658,6 +672,9 @@ apenasAtribuicao : variavel OPERADOR_ATRIBUICAO expressao            {
                         ;
 
 cremento : variavel OPERADOR_INCREMENTO                      {
+    if (simboloConstante($1)) {
+        printErro(ERRO_SEMANTICO, yylineno, "não é possível modificar a constante '%s'.", $1->code);
+    }
     /* Exemplo usado nos comentários:   idade++;   (com 'idade' declarada como inteiro)
      *
      * Quando esta ação roda, o parser já reconheceu "idade++":
@@ -707,6 +724,10 @@ cremento : variavel OPERADOR_INCREMENTO                      {
                     |
                     variavel OPERADOR_DECREMENTO 
                     {
+                        if (simboloConstante($1)) {
+                            printErro(ERRO_SEMANTICO, yylineno, "não é possível modificar a constante '%s'.", $1->code);
+                        }
+
                         CategoriaTipo c = $1->type->categoria;
 
                         if (c != T_ERRO && c != T_INTEIRO && c != T_FLUTUANTE && c != T_DECIMAL) {
