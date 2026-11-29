@@ -44,6 +44,7 @@ ID          {CARACTER}({CARACTER}|{DIGITO})*
 
 "saida"                     { return SAIDA; }
 "entrada"                   { return ENTRADA; }
+"encerrar"                  { return ENCERRAR; }
 
 "vetor"                     { return TIPO_VETOR; }
 "fila"                      { return TIPO_FILA; }

@@ -94,7 +94,7 @@ void fecharEscopo();
 
 // declaração de tokens usados em declaracoes
 %token TIPO             CONSTANTE       FUNCAO
-%token PROCEDIMENTO     NOVO    SAIDA   ENTRADA
+%token PROCEDIMENTO     NOVO    SAIDA   ENTRADA ENCERRAR
 
 // declaração de tokens de tipos primitivos
 %token TIPO_INTEIRO     TIPO_CARACTER   TIPO_FLUTUANTE
@@ -1063,6 +1063,9 @@ chamadaSubprograma
         }
         freeRecord($3);
     }
+    | ENCERRAR A_PARENTESE F_PARENTESE {
+        $$ = createRecord(strdup("exit(0)"), NULL);
+    }
     ;
 
 controle            : PARE_TOK      {
@@ -1113,7 +1116,13 @@ retorno : RETORNE_TOK expressao {
 
 expressao
     : expressaoLogicaE                                      { $$ = $1; }
-    | expressao OPERADOR_OU expressaoLogicaE                { $$ = NULL; }
+    | expressao OPERADOR_OU expressaoLogicaE                
+    { 
+        $$ = createRecord(cat($1->code, " || ", $3->code, "", ""), criar_tipo(T_BOOLEANO, NULL, NULL));
+
+        freeRecord($1);
+        freeRecord($3);
+    }
     ;
     
 expressaoLogicaE

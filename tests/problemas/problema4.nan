@@ -1,0 +1,46 @@
+tipo {
+    inteiro numerador;
+    inteiro denominador;
+} rational_t;
+
+funcao rational_t subprogramaA(inteiro a, inteiro b) {
+    rational_t numero;
+
+    numero.numerador = a;
+    numero.denominador = b;
+
+    retorne numero;
+};
+
+funcao booleano subprogramaB(rational_t numero1, rational_t numero2) {
+    booleano mesmo_numerador = numero1.numerador == numero2.numerador;
+    booleano mesmo_denominador = numero1.denominador == numero2.denominador;
+
+    retorne (mesmo_numerador) && (mesmo_denominador);
+};
+
+saida("Insira, nessa sequência: \n- numerador do primeiro rational_t\n\n- denominador do primeiro rational_t\n\n-numerador do segundo rational_t\n\n-denominador do segundo rational_t");
+
+inteiro num_1;
+inteiro den_1;
+inteiro num_2;
+inteiro den_2;
+
+entrada(num_1, den_1, num_2, den_2);
+
+se (den_1 == 0 || den_2 == 0) {
+    saida("Denominadores com valor 0 não são permitidos!");
+    encerrar();
+};
+
+rational_t primeiro_numero = subprogramaA(num_1, den_1);
+rational_t segundo_numero = subprogramaA(num_2, den_2);
+
+saida("\n\nprimeiro rational_t: ", primeiro_numero.numerador, " ", primeiro_numero.denominador);
+saida("\nsegundo rational_t: ", segundo_numero.numerador, " ", segundo_numero.denominador);
+
+saida("são o mesmo numero rational_t? \n\n");
+
+booleano sao_o_mesmo = subprogramaB(primeiro_numero, segundo_numero);
+
+
