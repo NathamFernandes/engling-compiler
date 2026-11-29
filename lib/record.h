@@ -8,11 +8,12 @@ typedef struct record {
     Tipo *type;
     char *formato;
     char *args_end;
+    Parametro *params;
 } record;
 
 record *createRecord(char *code, Tipo *type);
 void freeRecord(record *rec);
 
-char * cat(char *, char *, char *, char *, char *);
+char *cat(char *, char *, char *, char *, char *);
 
 #endif

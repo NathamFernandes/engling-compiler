@@ -17,7 +17,8 @@ typedef enum {
 typedef struct simbolo {
     char *chave;
     char *nome;
-    Tipo *tipo;
+    Tipo *tipo;          // tipo de retorno da função
+    Parametro *params;
     categoriaSimbolo categoria;
     int linha_declaracao;
     struct simbolo *proximo;

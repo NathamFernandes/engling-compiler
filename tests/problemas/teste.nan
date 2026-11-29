@@ -1,0 +1,14 @@
+funcao inteiro soma(inteiro a, inteiro b) {
+    retorne a + b;
+};
+
+funcao inteiro fatorial(inteiro n) {
+    se (n <= 1) {
+        retorne 1;
+    };
+    retorne n * fatorial(n - 1);
+};
+
+inteiro x = soma(10, 20);
+inteiro f = fatorial(5);
+saida(x, " ", f);

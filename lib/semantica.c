@@ -30,8 +30,9 @@ Tipo *clonar_tipo(Tipo *t) {
     return criar_tipo(t->categoria, t->nome_tipo, clonar_tipo(t->subtipo));
 }
 
-int tipos_compativeis(Tipo *tipo1, Tipo *tipo2) {
+int tipos_compativeis(Tipo *tipo1, Tipo *tipo2, RegraTipo REGRA) {
     if (tipo1 == NULL || tipo2 == NULL) return 0;
+
     if (tipo1->categoria == T_ERRO || tipo2->categoria == T_ERRO) return 1;
 
     if (tipo1->categoria == T_USUARIO && tipo2->categoria == T_USUARIO) {
@@ -40,10 +41,23 @@ int tipos_compativeis(Tipo *tipo1, Tipo *tipo2) {
 
     if (tipo1->subtipo != NULL || tipo2->subtipo != NULL) {
         if (tipo1->categoria != tipo2->categoria) return 0;
-        return tipos_compativeis(tipo1->subtipo, tipo2->subtipo);
+        return tipos_compativeis(tipo1->subtipo, tipo2->subtipo, REGRA);
     }
 
-    return matriz_coercao[tipo1->categoria][tipo2->categoria];
+    int resultado;
+    switch (REGRA) {
+        case ATRIBUICAO_TYPECHECK:
+            resultado = matriz_coercao[tipo1->categoria][tipo2->categoria];
+            break;
+        case FUNCAO_TYPECHECK:
+        case RELACIONAL_TYPECHECK:
+        case CHAMADA_TYPECHECK:
+        default:
+            resultado = (tipo1->categoria == tipo2->categoria);
+            break;
+    }
+
+    return resultado;
 }
 
 void liberar_tipo(Tipo *t) {
@@ -96,4 +110,59 @@ bool verificarCondicaoBool(record *condicao, const char *construcao, int linha) 
     }
 
     return aceita;
+}
+
+Parametro *criar_parametro(const char *nome, Tipo *tipo, bool por_referencia) {
+    Parametro *p = (Parametro *) malloc(sizeof(Parametro));
+    if (p != NULL) {
+        p->nome = nome ? strdup(nome) : NULL;
+        p->tipo = clonar_tipo(tipo);
+        p->por_referencia = por_referencia;
+        p->proximo = NULL;
+    }
+    return p;
+}
+
+Parametro *anexar_parametro(Parametro *lista, Parametro *novo) {
+    if (lista == NULL) return novo;
+    Parametro *atual = lista;
+    while (atual->proximo != NULL) {
+        atual = atual->proximo;
+    }
+    atual->proximo = novo;
+    return lista;
+}
+
+void liberar_parametros(Parametro *lista) {
+    while (lista != NULL) {
+        Parametro *prox = lista->proximo;
+        free(lista->nome);
+        liberar_tipo(lista->tipo);
+        free(lista);
+        lista = prox;
+    }
+}
+
+bool validar_argumentos(const char *nome_subprog, Parametro *esperados, Parametro *passados, int linha) {
+    int pos = 1;
+    bool valido = true;
+
+    while (esperados != NULL && passados != NULL) {
+        if (!tipos_compativeis(esperados->tipo, passados->tipo, CHAMADA_TYPECHECK)) {
+            printErro(ERRO_SEMANTICO, linha,
+                      "argumento %d de '%s' tem tipo incompativel.", pos, nome_subprog);
+            valido = false;
+        }
+        esperados = esperados->proximo;
+        passados = passados->proximo;
+        pos++;
+    }
+
+    if (esperados != NULL || passados != NULL) {
+        printErro(ERRO_SEMANTICO, linha,
+                  "quantidade incorreta de argumentos na chamada de '%s'.", nome_subprog);
+        valido = false;
+    }
+
+    return valido;
 }

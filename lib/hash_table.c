@@ -71,6 +71,7 @@ int inserir_simbolo(HashTable *ht, pilha *p, const char *nome, Tipo *tipo, categ
     novo->tipo = clonar_tipo(tipo); // Tabela tem sua própria cópia segura do Tipo!
     novo->categoria = cat;
     novo->linha_declaracao = linha_declaracao;
+    novo->params = NULL;
 
     novo->proximo = ht->baldes[indice];
     ht->baldes[indice] = novo;
@@ -88,7 +89,8 @@ void liberar_tabela(HashTable *ht) {
             atual = atual->proximo;
             free(temp->chave);
             free(temp->nome);
-            liberar_tipo(temp->tipo); // <-- Libera a árvore de Tipo sem vazamento
+            liberar_tipo(temp->tipo);
+            liberar_parametros(temp->params);
             free(temp);
         }
     }

@@ -48,6 +48,10 @@ typedef struct {
 } ControleCondicional;
 
 ControleCondicional cond; 
+// O type check do tipo função com o tipo de retorno
+Tipo *tipo_retorno_atual = NULL;
+
+bool funcao_teve_retorno = false;
 
 int struct_counter = 0;
 
@@ -84,8 +88,7 @@ void fecharEscopo();
 %type <rec> declaracao atribuicao inicializacao apenasAtribuicao cremento variavel
 %type <rec> novoTipoUsuario tipoUsuarioDeclaracoes
 %type <rec> parametrosChamada chamadaSubprograma subprograma funcao procedimento
-%type <rec> lacoEnquanto lacoPara controle
-
+%type <rec> lacoEnquanto lacoPara controle retorno parametros 
 // declaração dos Types (LHS) que são apenas strings
 %type <sValue> operadorRelacional operadorUnario
 
@@ -223,7 +226,7 @@ declaracaoConstante : CONSTANTE tipo ID OPERADOR_ATRIBUICAO expressao {
 
                         // aqui faz a validação de tipos (coerção está envolvida). consultar a função para mais informações
                         // basicamente compara se o tipo do não terminal "tipo" pode receber o tipo do não terminal "expressao"
-                        if (!tipos_compativeis($2->type, $5->type)) {
+                        if (!tipos_compativeis($2->type, $5->type, ATRIBUICAO_TYPECHECK)) {
                             printErro(ERRO_SEMANTICO, yylineno, "tipo incompativel na declaração da constante '%s'.", $3);
                             // se tiver erro, vai pro GOTO fim_declaracaoConstante
                             goto fim_declaracaoConstante;
@@ -336,55 +339,108 @@ subprogramas    :                                       { $$ = createRecord(strd
 subprograma     : funcao { $$ = $1; }
                 | procedimento { $$ = $1; }
                 ;
+ 
+funcao  : FUNCAO tipo ID A_PARENTESE
+        {
+        simbolo *sym_func = buscar_simbolo(hash_table, pilha_escopos, $3);
+        
+        if (sym_func != NULL) {
+            printErro(ERRO_SEMANTICO, yylineno, "função '%s' já declarada na linha %d.", $3, sym_func->linha_declaracao);
+        } else {
+            inserir_simbolo(hash_table, pilha_escopos, $3, $2->type, CAT_FUNCAO, yylineno);
+        }
 
-funcao          : FUNCAO tipo ID A_PARENTESE parametros F_PARENTESE A_CHAVE instrucoes retorno F_CHAVE 
-                {
-                    $$ = createRecord(strdup(""), criar_tipo(T_ERRO, NULL, NULL));
+        char escopo_func[64];
+        
+        snprintf(escopo_func, sizeof(escopo_func), "func_%s", $3);
+        push(pilha_escopos, escopo_func);
 
-                    // simbolo *sym_func = buscar_simbolo(hash_table, pilha_escopos, $3);
+        // guarda o tipo para typcheck ao identificar um token "retorno"
+        tipo_retorno_atual = clonar_tipo($2->type);
+        // flag para validar se a função teve retorno - muda para true quando encontra um return no escopo da função
+        funcao_teve_retorno = false;
+        }
+        parametros F_PARENTESE A_CHAVE
+        {
+            simbolo *sym_func = buscar_simbolo(hash_table, pilha_escopos, $3);
 
-                    // if (sym_func != NULL) {
-                    //     printErro(ERRO_SEMANTICO, yylineno, "função '%s' já declarada na linha %d.", $3, sym_func->linha_declaracao);
-                    //     goto fim_funcao;
-                    // }
+            if (sym_func != NULL && sym_func->params == NULL) {
+                sym_func->params = $6->params;
+                $6->params = NULL;
+            }
+         }
+         instrucoes F_CHAVE
+         {
+             $$ = createRecord(strdup(""), criar_tipo(T_ERRO, NULL, NULL));
 
-                    // bool sao_compativeis = tipos_compativeis($2->type, $9->type);
+             if (!funcao_teve_retorno) {
+                 printErro(ERRO_SEMANTICO, yylineno, "função '%s' deve possuir ao menos um comando 'retorne'.", $3);
+                 goto fim_funcao;
+             }
 
-                        
+             free($$->code);
+             liberar_tipo($$->type);
 
-                        
+             char *cabecalho_fn = cat($2->code, " ", $3, "(", $6->code);
+             $$->code = cat(cabecalho_fn, ") {\n", $10->code, "}", "");
+             $$->type = clonar_tipo($2->type);
+             free(cabecalho_fn);
 
-                        
-                    //     inserir_simbolo(hash_table, pilha_escopos, $2, $1->type, CAT_VARIAVEL, yylineno);
+         fim_funcao:
+             pop(pilha_escopos);
+             liberar_tipo(tipo_retorno_atual);
+             tipo_retorno_atual = NULL;
 
-                    //     free($$->code);
-                    //     liberar_tipo($$->type);
+             freeRecord($2);
+             free($3);
+             freeRecord($6);
+             freeRecord($10);
+         }
+       ;
 
-                    //     $$->code = cat($1->code, " ", $2, "", "");
-                    //     $$->type = clonar_tipo($1->type);
-                        
-                    // fim_declaracao:
-                    //     freeRecord($1);
-                    //     free($2);
-                    // } 
+procedimento : PROCEDIMENTO ID A_PARENTESE parametros F_PARENTESE A_CHAVE instrucoes F_CHAVE {
+                   $$ = createRecord(strdup(""), criar_tipo(T_ERRO, NULL, NULL));
+               }
+             ;
 
-                    // if (!sao_compativeis) {
-                    //     printErro(ERRO_SEMANTICO, yylineno, "tipo de retorno incompatível com o tipo da função.");
-                    // }
+parametros  : { $$ = createRecord(strdup(""), NULL); }
+            | tipo ID {
+               simbolo *sym = buscar_simbolo(hash_table, pilha_escopos, $2);
 
-                    
-                }
-                ;
+               if (sym != NULL) {
+                   printErro(ERRO_SEMANTICO, yylineno, "parâmetro '%s' duplicado.", $2);
+                   $$ = createRecord(strdup(""), NULL);
+               } else {
+                   inserir_simbolo(hash_table, pilha_escopos, $2, $1->type, CAT_VARIAVEL, yylineno);
+                   // o createRecord, no type, é NULL, pq "parametros" não tem um TIPO, e sim uma lista de tipos, etc.
+                   $$ = createRecord(cat($1->code, " ", $2, "", ""), NULL);
+                   // adiciona mais um nó nos params do Record. 
+                   $$->params = criar_parametro($2, $1->type, false);
+               }
 
-procedimento    : PROCEDIMENTO ID A_PARENTESE parametros F_PARENTESE A_CHAVE instrucoes F_CHAVE {
-                        $$ = createRecord(strdup(""), criar_tipo(T_ERRO, NULL, NULL));
-}
-                ;
+               freeRecord($1);
+               free($2);
+            }
+            | tipo ID VIRGULA parametros {
+               simbolo *sym = buscar_simbolo(hash_table, pilha_escopos, $2);
 
-parametros      :                                           {}
-                | tipo ID                                   {}
-                | tipo ID VIRGULA parametros                {}
-                ;
+               if (sym != NULL) {
+                   printErro(ERRO_SEMANTICO, yylineno, "parâmetro '%s' duplicado.", $2);
+                   $$ = createRecord(strdup(""), NULL);
+               } else {
+                   inserir_simbolo(hash_table, pilha_escopos, $2, $1->type, CAT_VARIAVEL, yylineno);
+                   char *atual = cat($1->code, " ", $2, "", "");
+                   $$ = createRecord(cat(atual, ", ", $4->code, "", ""), NULL);
+                   $$->params = anexar_parametro(criar_parametro($2, $1->type, false), $4->params);
+                   $4->params = NULL;
+                   free(atual);
+               }
+
+               freeRecord($1);
+               free($2);
+               freeRecord($4);
+           }
+           ;
 
 parametrosChamada
     : /* vazio */ {
@@ -400,6 +456,7 @@ parametrosChamada
         }
 
         $$ = createRecord(strdup($1->code), NULL);
+        $$->params = criar_parametro(NULL, $1->type, false);
         $$->formato = strdup(esp);
         $$->args_end = ($1->type->categoria == T_TEXTO)
                        ? strdup($1->code)
@@ -408,7 +465,7 @@ parametrosChamada
         freeRecord($1);
     }
     | expressao VIRGULA parametrosChamada {
-        char *esp = especificador_tipo($1->type);
+        const char *esp = especificador_tipo($1->type);
 
         if ($1->type->categoria != T_ERRO && strlen(esp) == 0) {
             printErro(ERRO_SEMANTICO, yylineno, "tipo invalido para entrada/saida.");
@@ -419,6 +476,8 @@ parametrosChamada
                             : cat("&", $1->code, "", "", "");
 
         $$ = createRecord(cat($1->code, ", ", $3->code, "", ""), NULL);
+        $$->params = anexar_parametro(criar_parametro(NULL, $1->type, false), $3->params);
+        $3->params = NULL;
         $$->formato = cat(esp, $3->formato, "", "", "");
         $$->args_end = cat(arg_atual_s, ", ", $3->args_end, "", "");
 
@@ -444,6 +503,7 @@ instrucao   : declaracao            { $$ = $1; }
             | lacoEnquanto          { $$ = $1; }
             | chamadaSubprograma    { $$ = $1; }
             | controle              { $$ = $1; }
+            | retorno               { $$ = $1; }
             ;
 
 atribuicao          : inicializacao       { $$ = $1; }
@@ -458,7 +518,7 @@ inicializacao : declaracao OPERADOR_ATRIBUICAO expressao  {
      *   $2 = o token '='             -> não carrega valor, por isso não é usado
      *   $3 = record de 'expressao'   -> code: "20"         | type: T_INTEIRO */
 
-    bool tiposCompativeis = tipos_compativeis($1->type, $3->type);
+    bool tiposCompativeis = tipos_compativeis($1->type, $3->type, ATRIBUICAO_TYPECHECK);
     /* Pergunta: "um valor do tipo $3 pode ser guardado numa variável do tipo $1?"
      * A ordem importa: (destino, origem), e a função é direcional.
      *   inteiro idade = 20;      -> (inteiro, inteiro)   -> true
@@ -617,7 +677,7 @@ apenasAtribuicao : variavel OPERADOR_ATRIBUICAO expressao            {
      * Diferença para 'inicializacao': aqui NINGUÉM insere símbolo na tabela. A
      * variável já tem que existir, e quem confere isso é a regra 'variavel'. */
 
-    int tiposCompativeis = tipos_compativeis($1->type, $3->type);
+    int tiposCompativeis = tipos_compativeis($1->type, $3->type, ATRIBUICAO_TYPECHECK);
     /* Pergunta: "um valor do tipo $3 pode ser guardado numa variável do tipo $1?"
      * A ordem importa: (destino, origem), e a função é direcional.
      *   idade = 21;     -> (inteiro, inteiro)   -> 1 (verdadeiro)
@@ -970,13 +1030,24 @@ lacoEnquanto        : ENQUANTO_TOK A_PARENTESE expressao F_PARENTESE A_CHAVE
 chamadaSubprograma
     : ID A_PARENTESE parametrosChamada F_PARENTESE {
         $$ = createRecord(strdup(""), NULL);
+        simbolo *sym = buscar_simbolo(hash_table, pilha_escopos, $1);
+
+        if (sym == NULL) {
+            printErro(ERRO_SEMANTICO, yylineno, "subprograma '%s' não declarado.", $1);
+        } else if (sym->categoria != CAT_FUNCAO && sym->categoria != CAT_PROCEDIMENTO) {
+            printErro(ERRO_SEMANTICO, yylineno, "'%s' não é uma função ou procedimento.", $1);
+        } else if (validar_argumentos($1, sym->params, $3->params, yylineno)) {
+            free($$->code);
+            $$->code = cat($1, "(", $3->code, ")", "");
+        }
+
         freeRecord($3);
+        free($1);
     }
     | SAIDA A_PARENTESE parametrosChamada F_PARENTESE {
         if (strlen($3->code) == 0) {
             $$ = createRecord(strdup("printf(\"\")"), NULL);
         } else {
-            // Gera: printf("%s%d", "Idade: ", idade)
             char *cod = cat("printf(\"", $3->formato, "\", ", $3->code, ")");
             $$ = createRecord(cod, NULL);
         }
@@ -987,7 +1058,6 @@ chamadaSubprograma
             printErro(ERRO_SEMANTICO, yylineno, "'entrada' exige pelo menos uma variavel.");
             $$ = createRecord(strdup(""), NULL);
         } else {
-            // Gera: scanf("%d%f", &idade, &altura)
             char *cod = cat("scanf(\"", $3->formato, "\", ", $3->args_end, ")");
             $$ = createRecord(cod, NULL);
         }
@@ -1019,8 +1089,27 @@ controle            : PARE_TOK      {
                     }
                     ;
 
-retorno             : RETORNE_TOK expressao {}
-                    ;
+retorno : RETORNE_TOK expressao {
+            $$ = createRecord(strdup(""), NULL);
+            funcao_teve_retorno = true;
+
+            if (tipo_retorno_atual == NULL) {
+                printErro(ERRO_SEMANTICO, yylineno, "comando 'retorne' fora de uma função.");
+                goto fim_retorno;
+            }
+
+            if (!tipos_compativeis(tipo_retorno_atual, $2->type, FUNCAO_TYPECHECK)) {
+                printErro(ERRO_SEMANTICO, yylineno, "tipo de retorno incompatível com o tipo da função.");
+                goto fim_retorno;
+            }
+
+            free($$->code);
+            $$->code = cat("return ", $2->code, "", "", "");
+
+        fim_retorno:
+            freeRecord($2);
+        }
+        ;
 
 expressao
     : expressaoLogicaE                                      { $$ = $1; }
@@ -1041,7 +1130,7 @@ expressaoLogicaE
 expressaoRelacional
     : expressaoAditiva                                      { $$ = $1; }
     | expressaoAditiva operadorRelacional expressaoAditiva  { 
-        int expressaoValida = tipos_compativeis($1->type, $3->type) && tipos_compativeis($3->type, $1->type) != 0;
+        int expressaoValida = tipos_compativeis($1->type, $3->type, RELACIONAL_TYPECHECK) != 0;
 
         if (!expressaoValida) {
             printErro(ERRO_SEMANTICO, yylineno, "operandos incompativeis na comparacao.");
@@ -1070,7 +1159,7 @@ expressaoAditiva
     { 
         $$ = createRecord(strdup(""), criar_tipo(T_ERRO, NULL, NULL));
 
-        if(!tipos_compativeis($1->type, $3->type)) {
+        if(!tipos_compativeis($1->type, $3->type, RELACIONAL_TYPECHECK)) {
             printErro(ERRO_SEMANTICO, yylineno, "tipos incompatíveis na operação de soma.");
             // se tiver erro, vai pro GOTO fim_declaracaoConstante
             goto fim_expressaoAditiva;
@@ -1090,7 +1179,7 @@ expressaoAditiva
     {
         $$ = createRecord(strdup(""), criar_tipo(T_ERRO, NULL, NULL));
 
-        if(!tipos_compativeis($1->type, $3->type)) {
+        if(!tipos_compativeis($1->type, $3->type, RELACIONAL_TYPECHECK)) {
             printErro(ERRO_SEMANTICO, yylineno, "tipos incompatíveis na operação de subtração.");
             // se tiver erro, vai pro GOTO fim_declaracaoConstante
             goto fimExpressaoSubtracao;
@@ -1110,7 +1199,24 @@ expressaoAditiva
 
 expressaoMultiplicativa
     : expressaoExponencial                                  { $$ = $1; }
-    | expressaoMultiplicativa OPERADOR_MULTIPLICACAO expressaoExponencial { $$ = NULL; }
+    | expressaoMultiplicativa OPERADOR_MULTIPLICACAO expressaoExponencial { 
+        $$ = createRecord(strdup(""), criar_tipo(T_ERRO, NULL, NULL));
+
+        if(!tipos_compativeis($1->type, $3->type, RELACIONAL_TYPECHECK)) {
+            printErro(ERRO_SEMANTICO, yylineno, "tipos incompatíveis na operação de subtração.");
+            goto fimExpressaoMultiplicacao;
+        }
+
+        free($$->code);
+        liberar_tipo($$->type);
+
+        $$->code = cat($1->code, " * ", $3->code, "", "");
+        $$->type = clonar_tipo($1->type);
+
+        fimExpressaoMultiplicacao:
+            freeRecord($1);
+            freeRecord($3);
+    }
     | expressaoMultiplicativa OPERADOR_DIVISAO expressaoExponencial       { $$ = NULL; }
     | expressaoMultiplicativa OPERADOR_MODULO expressaoExponencial        { $$ = NULL; }
     ;
@@ -1121,7 +1227,7 @@ expressaoExponencial
     { 
         $$ = createRecord(strdup(""), criar_tipo(T_ERRO, NULL, NULL));
 
-        if(!tipos_compativeis($1->type, $3->type)) {
+        if(!tipos_compativeis($1->type, $3->type, RELACIONAL_TYPECHECK)) {
             printErro(ERRO_SEMANTICO, yylineno, "tipos incompatíveis na operação de exponenciação.");
             // se tiver erro, vai pro GOTO fim_declaracaoConstante
             goto fim_expressaoExponencial;
@@ -1159,7 +1265,24 @@ expressaoPosfixa
 
 termo
     : variavel                                              { $$ = $1; }
-    | ID A_PARENTESE listaExpressoesOpcional F_PARENTESE    { $$ = NULL; }
+    | ID A_PARENTESE listaExpressoesOpcional F_PARENTESE {
+        $$ = createRecord(strdup(""), criar_tipo(T_ERRO, NULL, NULL));
+        simbolo *sym = buscar_simbolo(hash_table, pilha_escopos, $1);
+
+        if (sym == NULL) {
+            printErro(ERRO_SEMANTICO, yylineno, "função '%s' não declarada.", $1);
+        } else if (sym->categoria != CAT_FUNCAO) {
+            printErro(ERRO_SEMANTICO, yylineno, "'%s' não é uma função.", $1);
+        } else if (validar_argumentos($1, sym->params, $3->params, yylineno)) {
+            free($$->code);
+            liberar_tipo($$->type);
+            $$->code = cat($1, "(", $3->code, ")", "");
+            $$->type = clonar_tipo(sym->tipo);
+        }
+
+        freeRecord($3);
+        free($1);
+    }
     | LITERAL_INTEIRO {
         char buf[32];
         sprintf(buf, "%d", $1);
@@ -1200,13 +1323,24 @@ listaIndexacao
     ;
 
 listaExpressoesOpcional
-    :                                                       { $$ = NULL; }
-    | listaExpressoes                                       { $$ = NULL; }
+    :                   { $$ = createRecord(strdup(""), NULL); }
+    | listaExpressoes   { $$ = $1; }
     ;
 
 listaExpressoes
-    : expressao                                             { $$ = NULL; }
-    | listaExpressoes VIRGULA expressao                     { $$ = NULL; }
+    : expressao {
+        $$ = createRecord(strdup($1->code), NULL);
+        $$->params = criar_parametro(NULL, $1->type, false);
+        freeRecord($1);
+    }
+    | listaExpressoes VIRGULA expressao {
+        char *cod = cat($1->code, ", ", $3->code, "", "");
+        $$ = createRecord(cod, NULL);
+        $$->params = anexar_parametro($1->params, criar_parametro(NULL, $3->type, false));
+        $1->params = NULL;
+        freeRecord($1);
+        freeRecord($3);
+    }
     ;
 
 tipoCast            : tipoEscalar                   { $$ = $1; }

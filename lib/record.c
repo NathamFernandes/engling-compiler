@@ -10,6 +10,7 @@ record *createRecord(char *code, Tipo *type) {
         rec->type = type;
         rec->formato = NULL;
         rec->args_end = NULL;
+        rec->params = NULL;
     }
     return rec;
 }
@@ -21,10 +22,10 @@ void freeRecord(record *rec) {
 
     if (rec->formato != NULL) free(rec->formato);
     if (rec->args_end != NULL) free(rec->args_end);
-    
+    if (rec->params != NULL) liberar_parametros(rec->params);
+
     free(rec);
 }
-
 char * cat(char * s1, char * s2, char * s3, char * s4, char * s5) {
   int tam;
   char * output;
