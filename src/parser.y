@@ -611,7 +611,24 @@ variavel
             freeRecord($1);
         }
     }
-    | variavel A_COLCHETE expressao F_COLCHETE      {}
+    | variavel A_COLCHETE expressao F_COLCHETE      
+    {
+        if ($1->type->categoria != T_VETOR) {
+            printErro(ERRO_SEMANTICO, yylineno, "indexacao aplicada a uma variavel que nao e vetor.");
+        }
+        else if ($3->type->categoria != T_INTEIRO) {
+            printErro(ERRO_SEMANTICO, yylineno, "indice de vetor deve ser do tipo inteiro.");
+        }
+        else {
+            char *codigo = cat($1->code, "[", $3->code, "]", "");
+            Tipo *tipoElemento = clonar_tipo($1->type->subtipo);
+
+            $$ = createRecord(codigo, tipoElemento);
+        }
+
+        freeRecord($1);
+        freeRecord($3);
+    }
     ;
 
 apenasAtribuicao : variavel OPERADOR_ATRIBUICAO expressao            {
