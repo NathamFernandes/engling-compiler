@@ -15,5 +15,7 @@ typedef struct {
 Vetor* vetor_criar(size_t datatype);
 int vetor_inserir(Vetor* vetor, const void* dado);
 size_t vetor_tamanho(const Vetor* vetor);
+void* vetor_obter(Vetor* vetor, size_t indice);
+void vetor_liberar(Vetor* vetor);
 
 #endif

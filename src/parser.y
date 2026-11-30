@@ -108,6 +108,7 @@ static bool simboloConstante(record *r) {
 %type <rec> novoTipoUsuario tipoUsuarioDeclaracoes
 %type <rec> parametrosChamada chamadaSubprograma subprograma funcao procedimento
 %type <rec> lacoEnquanto lacoPara controle
+%type <rec> chamadaAdicionar
 
 // declaração dos Types (LHS) que são apenas strings
 %type <sValue> operadorRelacional operadorUnario
@@ -125,7 +126,7 @@ static bool simboloConstante(record *r) {
 %token TIPO_DEQUE   TIPO_CONJUNTO 
 
 // declaração de token de tipo estruturado
-%token TIPO_VETOR
+%token TIPO_VETOR   VETOR_ADICIONAR
 
 // declaração de tokens de controle de fluxo
 %token SE_TOK           SENAO_TOK       SENAO_SE_TOK
@@ -467,6 +468,7 @@ instrucao   : declaracao            { $$ = $1; }
             | lacoEnquanto          { $$ = $1; }
             | chamadaSubprograma    { $$ = $1; }
             | controle              { $$ = $1; }
+            | chamadaAdicionar      { $$ = $1; }
             ;
 
 atribuicao          : inicializacao       { $$ = $1; }
@@ -620,8 +622,33 @@ variavel
             printErro(ERRO_SEMANTICO, yylineno, "indice de vetor deve ser do tipo inteiro.");
         }
         else {
-            char *codigo = cat($1->code, "[", $3->code, "]", "");
+            //char *codigo = cat($1->code, "[", $3->code, "]", "");
             Tipo *tipoElemento = clonar_tipo($1->type->subtipo);
+            const char* tipoC = tipo_para_c(tipoElemento);
+
+            char *acesso = cat(
+                "*((",
+                tipoC,
+                "*)vetor_obter(",
+                "",
+                ""
+            );
+
+            char *parte2 = cat(
+                acesso,
+                $1->code,
+                ", ",
+                $3->code,
+                ""
+            );
+
+            char *codigo = cat(
+                parte2,
+                "))",
+                "",
+                "",
+                ""
+            );
 
             $$ = createRecord(codigo, tipoElemento);
         }
@@ -1062,6 +1089,69 @@ chamadaSubprograma
         freeRecord($3);
     }
     ;
+
+chamadaAdicionar    : VETOR_ADICIONAR A_PARENTESE expressao VIRGULA expressao F_PARENTESE {
+                        Tipo* tipoVetor = $3->type;
+                        Tipo* tipoValor = $5->type;
+
+                        if (tipoVetor->categoria == T_ERRO || tipoValor == T_ERRO) {
+                            $$ = createRecord(strdup(""), NULL);
+                        }
+                        else if (tipoVetor->categoria != T_VETOR) {
+                            printErro(
+                                ERRO_SEMANTICO,
+                                yylineno,
+                                "primeiro argumento de adicionar deve ser um vetor."
+                            );
+
+                            $$ = createRecord(strdup(""), NULL);
+                        }
+                        else if (!tipos_compativeis(tipoVetor->subtipo, tipoValor)) {
+                            printErro(
+                                ERRO_SEMANTICO,
+                                yylineno,
+                                "tipo do elemento incompativel com o vetor."
+                            );
+                            $$ = createRecord(strdup(""), NULL);
+                        }
+                        else {
+                            const char* tipoC = tipo_para_c(tipoVetor->subtipo);
+
+                            if (tipoC == NULL) {
+                                printErro(
+                                    ERRO_SEMANTICO,
+                                    yylineno,
+                                    "tipo de elemento nao suportado em adicionar."
+                                );
+
+                                $$ = createRecord(strdup(""), NULL);
+                            }
+                            else {
+                                char *codigo = cat(
+                                    "if (!vetor_inserir(",
+                                    $3->code,
+                                    ", &(",
+                                    (char *)tipoC,
+                                    "){"
+                                );
+
+                                char *aux = cat(
+                                    codigo,
+                                    $5->code,
+                                    "})) { fprintf(stderr, \"Erro ao adicionar elemento ao vetor.\\n\"); exit(EXIT_FAILURE); }",
+                                    "",
+                                    ""
+                                );
+
+                                free(codigo);
+
+                                $$ = createRecord(aux, NULL); 
+                            }
+                        }
+                        
+                        freeRecord($3);
+                        freeRecord($5);
+                    }
 
 controle            : PARE_TOK      {
                         if (lacos.topo == 0) {
