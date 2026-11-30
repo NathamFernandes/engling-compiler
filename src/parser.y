@@ -64,6 +64,19 @@ static bool simboloConstante(record *r) {
     return false;
 }
 
+//const char *tipo_para_c(Tipo *tipo) {
+//    if (tipo == NULL) return "void";
+//
+//    switch (tipo->categoria) {
+//        case T_INTEIRO:   return "int";
+//        case T_FLUTUANTE: return "float";
+//        case T_DECIMAL:   return "double";
+//        case T_CARACTER:  return "char";
+//        case T_BOOLEANO:  return "int";
+//        default:          return NULL;
+//    }
+//}
+
 %}
 
 // acho que essa union é como uma capsula que armazena o valor atual
@@ -746,8 +759,34 @@ declaracao          : tipo ID                                              {
                         free($$->code);
                         liberar_tipo($$->type);
 
-                        $$->code = cat($1->code, " ", $2, "", "");
-                        $$->type = clonar_tipo($1->type);
+                        if ($1->type->categoria == T_VETOR) {
+                            const char *tipoElemento = tipo_para_c($1->type->subtipo);
+
+                            if (tipoElemento == NULL) {
+                                printErro(ERRO_SEMANTICO, yylineno, "tipo de elemento nao suportado pelo vetor.");
+
+                                $$->type = criar_tipo(T_ERRO, NULL, NULL);
+                                $$->code = strdup("");
+                            }
+                            else {
+                                $$->code = cat(
+                                    "Vetor *",
+                                    $2,
+                                    " = vetor_criar(sizeof(",
+                                    (char *)tipoElemento,
+                                    "))"
+                                );
+                                $$->type = clonar_tipo($1->type);
+                            }
+                        }
+                        else {
+                            $$->code = cat($1->code, " ", $2, "", "");
+
+                            $$->type = clonar_tipo($1->type);
+                        }
+
+                        //$$->code = cat($1->code, " ", $2, "", "");
+                        //$$->type = clonar_tipo($1->type);
                         
                     fim_declaracao:
                         freeRecord($1);
@@ -1037,6 +1076,18 @@ retorno             : RETORNE_TOK expressao {}
 expressao
     : expressaoLogicaE                                      { $$ = $1; }
     | expressao OPERADOR_OU expressaoLogicaE                { $$ = NULL; }
+    | OPERADOR_TAMANHO variavel
+      {
+            if ($2->type == NULL || $2->type->categoria != T_VETOR) {
+                printErro(ERRO_SEMANTICO, yylineno, "O operador '#' só pode ser usado em coleções.");
+                $$ = createRecord(strdup("0"), criar_tipo(T_ERRO, NULL, NULL));
+            }
+            else {
+                $$ = createRecord(cat("vetor_tamanho(", $2->code, ")", "", ""), criar_tipo(T_INTEIRO, NULL, NULL));
+            }
+            
+            freeRecord($2);
+      }
     ;
     
 expressaoLogicaE
@@ -1158,9 +1209,9 @@ expressaoUnaria
     ;
 
 operadorUnario
-    : OPERADOR_SUBTRACAO                                    { $$ = NULL; }
-    | OPERADOR_NEGACAO                                      { $$ = NULL; }
-    | OPERADOR_TAMANHO                                      { $$ = NULL; }
+    : OPERADOR_SUBTRACAO                                    { $$ = strdup("-"); }
+    | OPERADOR_NEGACAO                                      { $$ = strdup("!"); }
+    | OPERADOR_TAMANHO                                      { $$ = strdup("#"); }
     ;
 
 expressaoPosfixa
@@ -1252,11 +1303,16 @@ tipoEscalar         : TIPO_INTEIRO      { $$ = createRecord(strdup("int"), criar
                     ;
 
 tipoDimensional     : TIPO_VETOR MENOR tipo MAIOR {
-                        Tipo *t_vetor = criar_tipo(T_VETOR, NULL, clonar_tipo($3->type));
-                        char *cod_c = cat($3->code, "*", "", "", "");
+                        Tipo *tipo_vetor = criar_tipo(T_VETOR, NULL, clonar_tipo($3->type));
 
-                        $$ = createRecord(cod_c, t_vetor);
+                        $$ = createRecord(strdup("Vetor*"), tipo_vetor);
+
                         freeRecord($3);
+                        //Tipo *t_vetor = criar_tipo(T_VETOR, NULL, clonar_tipo($3->type));
+                        //char *cod_c = cat($3->code, "*", "", "", "");
+
+                        //$$ = createRecord(cod_c, t_vetor);
+                        //freeRecord($3);
                     }
                     ;
 
