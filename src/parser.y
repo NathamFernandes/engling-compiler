@@ -58,6 +58,16 @@ int struct_counter = 0;
 int novoEscopo(pilha *pilha, const char *prefixo, int *contador);
 void fecharEscopo();
 
+static bool simboloConstante(record *r) {
+    simbolo *s = buscar_simbolo(hash_table, pilha_escopos, r->code);
+
+    if (s != NULL && s->categoria == CAT_CONSTANTE) {
+        return true;
+    }
+
+    return false;
+}
+
 %}
 
 // acho que essa union é como uma capsula que armazena o valor atual
@@ -581,27 +591,12 @@ variavel
              * `z = 1;` não gera uma SEGUNDA mensagem de "tipo incompatível".
              * Um erro, uma mensagem. */
         }
-        //else if (s->categoria == CAT_CONSTANTE) {
-        //    /* Caso: `constante inteiro MAX = 10;` e depois `MAX = 20;` */
-        //    printErro(ERRO_SEMANTICO, yylineno, "não é possível modificar a constante '%s'.", $1);
-        //    /* "erro semântico na linha 8: não é possível modificar a constante 'MAX'." */
-        //    tipoDaVariavel = criar_tipo(T_ERRO, NULL, NULL);
-        //    /* Mesmo motivo: evita cascata de erros nesta linha. */
-        //}
-        //else if (s->categoria != CAT_VARIAVEL) {
-        //    /* Caso: o nome existe, mas é outra coisa, como uma função.
-        //     * Ex.: `funcao inteiro soma(...)` e depois `soma = 3;` */
-        //    printErro(ERRO_SEMANTICO, yylineno, "'%s' nao é uma variavel.", $1);
-        //    /* "erro semântico na linha 9: 'soma' nao é uma variavel." */
-        //    tipoDaVariavel = criar_tipo(T_ERRO, NULL, NULL);
-        //}
-        else {
-            /* Caso normal: existe e é variável. Ex.: `idade = 21;` com 'idade' declarada. */
-            tipoDaVariavel = clonar_tipo(s->tipo);
-            /* Copia o tipo da tabela (T_INTEIRO no exemplo). É cópia, e não o
-             * ponteiro da tabela, porque o record vai liberar este Tipo com
-             * freeRecord; liberar o original da tabela corromperia os próximos usos. */
-        }
+
+        /* Caso normal: existe e é variável. Ex.: `idade = 21;` com 'idade' declarada. */
+        tipoDaVariavel = clonar_tipo(s->tipo);
+        /* Copia o tipo da tabela (T_INTEIRO no exemplo). É cópia, e não o
+         * ponteiro da tabela, porque o record vai liberar este Tipo com
+         * freeRecord; liberar o original da tabela corromperia os próximos usos. */
 
         $$ = createRecord(strdup($1), tipoDaVariavel);
         /* Monta o record que sobe para a regra de atribuição:
@@ -667,6 +662,11 @@ variavel
     ;
 
 apenasAtribuicao : variavel OPERADOR_ATRIBUICAO expressao            {
+    bool constante = simboloConstante($1);
+
+    if (constante) {
+        printErro(ERRO_SEMANTICO, yylineno, "não é possivel modificar a constante '%s'.", $1->code);
+    }
     /* Exemplo:   idade = 21;   (com 'idade' já declarada como inteiro)
      *
      * Quando esta ação roda, o parser já reconheceu a linha inteira:
@@ -718,6 +718,14 @@ apenasAtribuicao : variavel OPERADOR_ATRIBUICAO expressao            {
                         ;
 
 cremento : variavel OPERADOR_INCREMENTO                      {
+    if (simboloConstante($1)) {
+        printErro(ERRO_SEMANTICO, yylineno, "não é possível modificar a constante '%s'.", $1->code);
+    }
+    //simbolo *s = buscar_simbolo(hash_table, pilha_escopos, $1->code);
+
+    //if (s != NULL && s->categoria == CAT_CONSTANTE)
+    //    printErro(ERRO_SEMANTICO, yylineno, "não é possível modificar a constante '%s'.", $1->code);
+
     /* Exemplo usado nos comentários:   idade++;   (com 'idade' declarada como inteiro)
      *
      * Quando esta ação roda, o parser já reconheceu "idade++":
@@ -767,6 +775,10 @@ cremento : variavel OPERADOR_INCREMENTO                      {
                     |
                     variavel OPERADOR_DECREMENTO 
                     {
+                        if (simboloConstante($1)) {
+                            printErro(ERRO_SEMANTICO, yylineno, "não é possível modificar a constante '%s'.", $1->code);
+                        }
+
                         CategoriaTipo c = $1->type->categoria;
 
                         if (c != T_ERRO && c != T_INTEIRO && c != T_FLUTUANTE && c != T_DECIMAL) {
