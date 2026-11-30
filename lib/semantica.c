@@ -76,7 +76,7 @@ const char *tipo_para_c(Tipo *t) {
         case T_DECIMAL:   return "double";
         case T_CARACTER:  return "char";
         case T_TEXTO:     return "char*";
-        case T_VETOR:     return "Vetor";
+        case T_VETOR:     return "Vetor*";
         case T_USUARIO:   return t->nome_tipo ? t->nome_tipo : "void";
         default:          return "int";
     }

@@ -5,17 +5,27 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+#include "vetor.h"
 
-typedef struct {
-    void *dados;
-    int tamanho;
-} Vetor;
+typedef struct RegistroVetor {
+    Vetor* vetor;
+    struct RegistroVetor* proximo;
+} 
+RegistroVetor;
 
-static inline Vetor criar_vetor(int tam, size_t elem_size) {
-    Vetor v;
-    v.dados = calloc(tam, elem_size);
-    v.tamanho = tam;
-    return v;
-}
+void vetor_registrar(Vetor* vetor);
+void vetor_liberar_todos(void);
+
+//typedef struct {
+//    void *dados;
+//    int tamanho;
+//} Vetor;
+//
+//static inline Vetor criar_vetor(int tam, size_t elem_size) {
+//    Vetor v;
+//    v.dados = calloc(tam, elem_size);
+//    v.tamanho = tam;
+//    return v;
+//}
 
 #endif

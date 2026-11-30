@@ -46,6 +46,8 @@ ID          {CARACTER}({CARACTER}|{DIGITO})*
 "entrada"                   { return ENTRADA; }
 "encerrar"                  { return ENCERRAR; }
 
+"adicionar"                 { return VETOR_ADICIONAR; }
+
 "vetor"                     { return TIPO_VETOR; }
 "fila"                      { return TIPO_FILA; }
 "pilha"                     { return TIPO_PILHA; }

@@ -1,3 +1,4 @@
 build/
 tests/c_gerado/test.c
 tests/problemas/test.nan
+*.out
