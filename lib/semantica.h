@@ -18,7 +18,6 @@ typedef enum {
     T_GRAFO,
     T_VETOR,
     T_USUARIO,
-    T_PARAMETRO,
     T_VAZIO,
     T_ERRO,
     TOTAL_TIPOS
@@ -27,8 +26,14 @@ typedef enum {
 typedef enum {
     ATRIBUICAO_TYPECHECK,
     FUNCAO_TYPECHECK,
-    RELACIONAL_TYPECHECK,
     CHAMADA_TYPECHECK,
+    IGUALDADE_TYPECHECK,
+    ORDEM_TYPECHECK,
+    ADICAO_TYPECHECK,
+    SUBTRACAO_TYPECHECK,
+    MULTIPLICACAO_TYPECHECK,
+    DIVISAO_TYPECHECK,
+    EXPONENCIACAO_TYPECHECK,
 } RegraTipo;
 
 typedef struct Tipo {
@@ -44,7 +49,7 @@ typedef struct Parametro {
     struct Parametro *proximo;
 } Parametro;
 
-typedef struct record record; 
+typedef struct record record;
 
 #include "erros.h"
 
@@ -52,6 +57,7 @@ typedef struct record record;
 Tipo *criar_tipo(CategoriaTipo categoria, const char *nome_tipo, Tipo *subtipo);
 Tipo *clonar_tipo(Tipo *t);
 int tipos_compativeis(Tipo *tipo1, Tipo *tipo2, RegraTipo REGRA);
+Tipo *tipo_resultado_aritmetico(Tipo *t1, Tipo *t2, RegraTipo regra);
 void liberar_tipo(Tipo *t);
 
 /* Conversões e Validações Semânticas */
@@ -59,6 +65,7 @@ const char *tipo_para_c(Tipo *t);
 const char *especificador_tipo(Tipo *t);
 bool verificarCondicaoBool(record *condicao, const char *construcao, int linha);
 
+/* Gerenciamento de Parâmetros */
 Parametro *criar_parametro(const char *nome, Tipo *tipo, bool por_referencia);
 Parametro *anexar_parametro(Parametro *lista, Parametro *novo);
 void liberar_parametros(Parametro *lista);

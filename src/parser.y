@@ -582,18 +582,11 @@ variavel
          * abaixo atribui um valor, então nunca é lido sem inicializar. */
 
         if (s == NULL) {
-            /* Caso: `z = 1;` sem nunca ter declarado 'z' */
             printErro(ERRO_SEMANTICO, yylineno, "identificador %s nao declarado.", $1);
-            /* Imprime algo como "erro semântico na linha 5: identificador z nao declarado."
-             * e conta o erro. No fim, totalErros() > 0 impede a geração do C. */
             tipoDaVariavel = criar_tipo(T_ERRO, NULL, NULL);
-            /* T_ERRO é aceito por tipos_compativeis de propósito: a atribuição
-             * `z = 1;` não gera uma SEGUNDA mensagem de "tipo incompatível".
-             * Um erro, uma mensagem. */
+        } else {
+            tipoDaVariavel = clonar_tipo(s->tipo);
         }
-
-        /* Caso normal: existe e é variável. Ex.: `idade = 21;` com 'idade' declarada. */
-        tipoDaVariavel = clonar_tipo(s->tipo);
         /* Copia o tipo da tabela (T_INTEIRO no exemplo). É cópia, e não o
          * ponteiro da tabela, porque o record vai liberar este Tipo com
          * freeRecord; liberar o original da tabela corromperia os próximos usos. */
@@ -1150,19 +1143,26 @@ expressaoLogicaE
 
 expressaoRelacional
     : expressaoAditiva                                      { $$ = $1; }
-    | expressaoAditiva operadorRelacional expressaoAditiva  { 
-        int expressaoValida = tipos_compativeis($1->type, $3->type, RELACIONAL_TYPECHECK) != 0;
+    | expressaoAditiva operadorRelacional expressaoAditiva  {
+        // captura se regra é de igualdade ou de ordem
+        bool igualdade = (strcmp($2, "==") == 0 || strcmp($2, "!=") == 0);
+        RegraTipo regra = igualdade ? IGUALDADE_TYPECHECK : ORDEM_TYPECHECK;
 
-        if (!expressaoValida) {
-            printErro(ERRO_SEMANTICO, yylineno, "operandos incompativeis na comparacao.");
+        if (!tipos_compativeis($1->type, $3->type, regra)) {
+            printErro(ERRO_SEMANTICO, yylineno, "operandos incompativeis para o operador '%s'.", $2);
+            $$ = createRecord(strdup(""), criar_tipo(T_ERRO, NULL, NULL));
+        } else if ($1->type->categoria == T_TEXTO) {
+            char *p1 = cat("(strcmp(", $1->code, ", ", $3->code, ") ");
+            $$ = createRecord(cat(p1, $2, " 0)", "", ""), criar_tipo(T_BOOLEANO, NULL, NULL));
+            free(p1);
+        } else {
+            $$ = createRecord(cat($1->code, " ", $2, " ", $3->code), criar_tipo(T_BOOLEANO, NULL, NULL));
         }
-
-        $$ = createRecord(cat($1->code, " ", $2, " ", $3->code), criar_tipo(T_BOOLEANO, NULL, NULL));
 
         free($2);
         freeRecord($1);
         freeRecord($3);
-}
+    }
     ;
 
 operadorRelacional
@@ -1175,101 +1175,133 @@ operadorRelacional
     ;
 
 expressaoAditiva
-    : expressaoMultiplicativa                               { $$ = $1; }
-    | expressaoAditiva OPERADOR_SOMA expressaoMultiplicativa      
-    { 
-        $$ = createRecord(strdup(""), criar_tipo(T_ERRO, NULL, NULL));
+    : expressaoMultiplicativa { $$ = $1; }
+    | expressaoAditiva OPERADOR_SOMA expressaoMultiplicativa {
+        Tipo *res = tipo_resultado_aritmetico($1->type, $3->type, ADICAO_TYPECHECK);
 
-        if(!tipos_compativeis($1->type, $3->type, RELACIONAL_TYPECHECK)) {
+        if (res->categoria == T_ERRO && $1->type->categoria != T_ERRO && $3->type->categoria != T_ERRO) {
             printErro(ERRO_SEMANTICO, yylineno, "tipos incompatíveis na operação de soma.");
-            // se tiver erro, vai pro GOTO fim_declaracaoConstante
-            goto fim_expressaoAditiva;
+            $$ = createRecord(strdup(""), res);
+        } else if (res->categoria == T_TEXTO) {
+            // Concatenação de texto/caracter
+            char *cod = cat("concat_texto(", $1->code, ", ", $3->code, ")");
+            $$ = createRecord(cod, res);
+        } else {
+            $$ = createRecord(cat($1->code, " + ", $3->code, "", ""), res);
         }
 
-        free($$->code);
-        liberar_tipo($$->type);
-
-        $$->code = cat($1->code, " + ", $3->code, "", "");
-        $$->type = clonar_tipo($1->type);
-
-    fim_expressaoAditiva:
         freeRecord($1);
         freeRecord($3);
     }
-    | expressaoAditiva OPERADOR_SUBTRACAO expressaoMultiplicativa 
-    {
-        $$ = createRecord(strdup(""), criar_tipo(T_ERRO, NULL, NULL));
+    | expressaoAditiva OPERADOR_SUBTRACAO expressaoMultiplicativa {
+        Tipo *res = tipo_resultado_aritmetico($1->type, $3->type, SUBTRACAO_TYPECHECK);
 
-        if(!tipos_compativeis($1->type, $3->type, RELACIONAL_TYPECHECK)) {
+        if (res->categoria == T_ERRO && $1->type->categoria != T_ERRO && $3->type->categoria != T_ERRO) {
             printErro(ERRO_SEMANTICO, yylineno, "tipos incompatíveis na operação de subtração.");
-            // se tiver erro, vai pro GOTO fim_declaracaoConstante
-            goto fimExpressaoSubtracao;
+            $$ = createRecord(strdup(""), res);
+        } else {
+            $$ = createRecord(cat($1->code, " - ", $3->code, "", ""), res);
         }
 
-        free($$->code);
-        liberar_tipo($$->type);
-
-        $$->code = cat($1->code, " - ", $3->code, "", "");
-        $$->type = clonar_tipo($1->type);
-
-    fimExpressaoSubtracao:
         freeRecord($1);
         freeRecord($3);
     }
     ;
 
 expressaoMultiplicativa
-    : expressaoExponencial                                  { $$ = $1; }
-    | expressaoMultiplicativa OPERADOR_MULTIPLICACAO expressaoExponencial { 
-        $$ = createRecord(strdup(""), criar_tipo(T_ERRO, NULL, NULL));
+    : expressaoExponencial { $$ = $1; }
+    | expressaoMultiplicativa OPERADOR_MULTIPLICACAO expressaoExponencial {
+        Tipo *res = tipo_resultado_aritmetico($1->type, $3->type, MULTIPLICACAO_TYPECHECK);
 
-        if(!tipos_compativeis($1->type, $3->type, RELACIONAL_TYPECHECK)) {
-            printErro(ERRO_SEMANTICO, yylineno, "tipos incompatíveis na operação de subtração.");
-            goto fimExpressaoMultiplicacao;
+        if (res->categoria == T_ERRO && $1->type->categoria != T_ERRO && $3->type->categoria != T_ERRO) {
+            printErro(ERRO_SEMANTICO, yylineno, "tipos incompatíveis na operação de multiplicação.");
+            $$ = createRecord(strdup(""), res);
+        } else {
+            $$ = createRecord(cat($1->code, " * ", $3->code, "", ""), res);
         }
 
-        free($$->code);
-        liberar_tipo($$->type);
-
-        $$->code = cat($1->code, " * ", $3->code, "", "");
-        $$->type = clonar_tipo($1->type);
-
-        fimExpressaoMultiplicacao:
-            freeRecord($1);
-            freeRecord($3);
+        freeRecord($1);
+        freeRecord($3);
     }
-    | expressaoMultiplicativa OPERADOR_DIVISAO expressaoExponencial       { $$ = NULL; }
-    | expressaoMultiplicativa OPERADOR_MODULO expressaoExponencial        { $$ = NULL; }
+    | expressaoMultiplicativa OPERADOR_DIVISAO expressaoExponencial {
+        Tipo *res = tipo_resultado_aritmetico($1->type, $3->type, DIVISAO_TYPECHECK);
+
+        if (res->categoria == T_ERRO && $1->type->categoria != T_ERRO && $3->type->categoria != T_ERRO) {
+            printErro(ERRO_SEMANTICO, yylineno, "tipos incompatíveis na operação de divisão.");
+            $$ = createRecord(strdup(""), res);
+        } else {
+            $$ = createRecord(cat($1->code, " / ", $3->code, "", ""), res);
+        }
+
+        freeRecord($1);
+        freeRecord($3);
+    }
+    | expressaoMultiplicativa OPERADOR_MODULO expressaoExponencial {
+        if ($1->type->categoria != T_ERRO && $3->type->categoria != T_ERRO &&
+            ($1->type->categoria != T_INTEIRO || $3->type->categoria != T_INTEIRO)) {
+            printErro(ERRO_SEMANTICO, yylineno, "operador '%%' exige operandos inteiros.");
+            $$ = createRecord(strdup(""), criar_tipo(T_ERRO, NULL, NULL));
+        } else {
+            $$ = createRecord(cat($1->code, " % ", $3->code, "", ""), criar_tipo(T_INTEIRO, NULL, NULL));
+        }
+
+        freeRecord($1);
+        freeRecord($3);
+    }
     ;
 
 expressaoExponencial
-    : expressaoUnaria                                       { $$ = $1; }
-    | expressaoUnaria OPERADOR_EXPONENCIACAO expressaoExponencial 
-    { 
-        $$ = createRecord(strdup(""), criar_tipo(T_ERRO, NULL, NULL));
+    : expressaoUnaria { $$ = $1; }
+    | expressaoUnaria OPERADOR_EXPONENCIACAO expressaoExponencial {
+        Tipo *res = tipo_resultado_aritmetico($1->type, $3->type, EXPONENCIACAO_TYPECHECK);
 
-        if(!tipos_compativeis($1->type, $3->type, RELACIONAL_TYPECHECK)) {
+        if (res->categoria == T_ERRO && $1->type->categoria != T_ERRO && $3->type->categoria != T_ERRO) {
             printErro(ERRO_SEMANTICO, yylineno, "tipos incompatíveis na operação de exponenciação.");
-            // se tiver erro, vai pro GOTO fim_declaracaoConstante
-            goto fim_expressaoExponencial;
+            $$ = createRecord(strdup(""), res);
+        } else {
+            $$ = createRecord(cat("pow(", $1->code, ", ", $3->code, ")"), res);
         }
 
-        free($$->code);
-        liberar_tipo($$->type);
-
-        $$->code = cat("pow(", $1->code, ", ", $3->code, ")");
-        $$->type = clonar_tipo($1->type);
-
-    fim_expressaoExponencial:
         freeRecord($1);
         freeRecord($3);
     }
     ;
 
 expressaoUnaria
-    : expressaoPosfixa                                      { $$ = $1; }
-    | operadorUnario expressaoUnaria                        { $$ = NULL; }
-    | A_PARENTESE tipoCast F_PARENTESE expressaoUnaria      { $$ = NULL; }
+    : expressaoPosfixa { $$ = $1; }
+    | OPERADOR_SUBTRACAO expressaoUnaria {
+        CategoriaTipo c = $2->type->categoria;
+        if (c != T_ERRO && c != T_INTEIRO && c != T_FLUTUANTE && c != T_DECIMAL) {
+            printErro(ERRO_SEMANTICO, yylineno, "operador unário '-' exige operando numérico.");
+            $$ = createRecord(strdup(""), criar_tipo(T_ERRO, NULL, NULL));
+        } else {
+            $$ = createRecord(cat("-", $2->code, "", "", ""), clonar_tipo($2->type));
+        }
+        freeRecord($2);
+    }
+    | OPERADOR_NEGACAO expressaoUnaria {
+        CategoriaTipo c = $2->type->categoria;
+        if (c != T_ERRO && c != T_BOOLEANO && c != T_INTEIRO) {
+            printErro(ERRO_SEMANTICO, yylineno, "operador '!' exige operando booleano.");
+            $$ = createRecord(strdup(""), criar_tipo(T_ERRO, NULL, NULL));
+        } else {
+            $$ = createRecord(cat("!", $2->code, "", "", ""), criar_tipo(T_BOOLEANO, NULL, NULL));
+        }
+        freeRecord($2);
+    }
+    | OPERADOR_TAMANHO expressaoUnaria {
+        CategoriaTipo c = $2->type->categoria;
+        if (c == T_ERRO) {
+            $$ = createRecord(strdup(""), criar_tipo(T_ERRO, NULL, NULL));
+        } else if (c == T_TEXTO) {
+            $$ = createRecord(cat("(int)strlen(", $2->code, ")", "", ""), criar_tipo(T_INTEIRO, NULL, NULL));
+        } else {
+            printErro(ERRO_SEMANTICO, yylineno, "operador '#' não suportado para este tipo.");
+            $$ = createRecord(strdup(""), criar_tipo(T_ERRO, NULL, NULL));
+        }
+        freeRecord($2);
+    }
+    | A_PARENTESE tipoCast F_PARENTESE expressaoUnaria { $$ = NULL; }
     ;
 
 operadorUnario

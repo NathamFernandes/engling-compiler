@@ -15,6 +15,24 @@ static int matriz_coercao[TOTAL_TIPOS][TOTAL_TIPOS] = {
     [T_BOOLEANO][T_BOOLEANO]     = 1,
 };
 
+static int eh_numerico(CategoriaTipo c) {
+    return (c == T_INTEIRO || c == T_FLUTUANTE || c == T_DECIMAL);
+}
+
+static int eh_numerico_ou_char(CategoriaTipo c) {
+    return (eh_numerico(c) || c == T_CARACTER);
+}
+
+static int eh_texto_ou_char(CategoriaTipo c) {
+    return (c == T_TEXTO || c == T_CARACTER);
+}
+
+static CategoriaTipo promover_numerico(CategoriaTipo c1, CategoriaTipo c2) {
+    if (c1 == T_DECIMAL || c2 == T_DECIMAL) return T_DECIMAL;
+    if (c1 == T_FLUTUANTE || c2 == T_FLUTUANTE) return T_FLUTUANTE;
+    return T_INTEIRO;
+}
+
 Tipo *criar_tipo(CategoriaTipo categoria, const char *nome_tipo, Tipo *subtipo) {
     Tipo *t = (Tipo *) malloc(sizeof(Tipo));
     if (t != NULL) {
@@ -30,10 +48,72 @@ Tipo *clonar_tipo(Tipo *t) {
     return criar_tipo(t->categoria, t->nome_tipo, clonar_tipo(t->subtipo));
 }
 
+Tipo *tipo_resultado_aritmetico(Tipo *t1, Tipo *t2, RegraTipo regra) {
+    if (t1 == NULL || t2 == NULL) return criar_tipo(T_ERRO, NULL, NULL);
+    if (t1->categoria == T_ERRO || t2->categoria == T_ERRO) return criar_tipo(T_ERRO, NULL, NULL);
+
+    CategoriaTipo c1 = t1->categoria;
+    CategoriaTipo c2 = t2->categoria;
+
+    if (regra == ADICAO_TYPECHECK) {
+        if (eh_numerico(c1) && eh_numerico(c2)) {
+            return criar_tipo(promover_numerico(c1, c2), NULL, NULL);
+        }
+        if (eh_texto_ou_char(c1) && eh_texto_ou_char(c2)) {
+            return criar_tipo(T_TEXTO, NULL, NULL);
+        }
+        return criar_tipo(T_ERRO, NULL, NULL);
+    }
+
+    if (regra == SUBTRACAO_TYPECHECK || regra == MULTIPLICACAO_TYPECHECK ||
+        regra == DIVISAO_TYPECHECK   || regra == EXPONENCIACAO_TYPECHECK) {
+        if (eh_numerico(c1) && eh_numerico(c2)) {
+            return criar_tipo(promover_numerico(c1, c2), NULL, NULL);
+        }
+        return criar_tipo(T_ERRO, NULL, NULL);
+    }
+
+    return criar_tipo(T_ERRO, NULL, NULL);
+}
+
+// função genérica de validação de tipos
 int tipos_compativeis(Tipo *tipo1, Tipo *tipo2, RegraTipo REGRA) {
+    // se o ponteiro tiver NULL, n deixa passar
     if (tipo1 == NULL || tipo2 == NULL) return 0;
 
+    // 
     if (tipo1->categoria == T_ERRO || tipo2->categoria == T_ERRO) return 1;
+
+    // se for uma operação de <=, <, > ou >=, só deixa a comparação se for 
+    // dos tipos: char, int, float, double entre si, e strings, entre si.
+    if (REGRA == ORDEM_TYPECHECK) {
+        if (eh_numerico_ou_char(tipo1->categoria) && eh_numerico_ou_char(tipo2->categoria))
+            return 1;
+        if (tipo1->categoria == T_TEXTO && tipo2->categoria == T_TEXTO)
+            return 1;
+        return 0;
+    }
+
+    // se for == ou !=, ele aceita q compare char ou numerico entre si; texto 
+    // entre si (strcmp); e booleanos entre si.
+    if (REGRA == IGUALDADE_TYPECHECK) {
+        if (eh_numerico_ou_char(tipo1->categoria) && eh_numerico_ou_char(tipo2->categoria))
+            return 1;
+        if (tipo1->categoria == T_BOOLEANO && tipo2->categoria == T_BOOLEANO)
+            return 1;
+        if (tipo1->categoria == T_TEXTO && tipo2->categoria == T_TEXTO)
+            return 1;
+        return 0;
+    }
+
+    if (REGRA == ADICAO_TYPECHECK || REGRA == SUBTRACAO_TYPECHECK ||
+        REGRA == MULTIPLICACAO_TYPECHECK || REGRA == DIVISAO_TYPECHECK ||
+        REGRA == EXPONENCIACAO_TYPECHECK) {
+        Tipo *res = tipo_resultado_aritmetico(tipo1, tipo2, REGRA);
+        int ok = (res->categoria != T_ERRO);
+        liberar_tipo(res);
+        return ok;
+    }
 
     if (tipo1->categoria == T_USUARIO && tipo2->categoria == T_USUARIO) {
         return strcmp(tipo1->nome_tipo, tipo2->nome_tipo) == 0;
@@ -50,7 +130,6 @@ int tipos_compativeis(Tipo *tipo1, Tipo *tipo2, RegraTipo REGRA) {
             resultado = matriz_coercao[tipo1->categoria][tipo2->categoria];
             break;
         case FUNCAO_TYPECHECK:
-        case RELACIONAL_TYPECHECK:
         case CHAMADA_TYPECHECK:
         default:
             resultado = (tipo1->categoria == tipo2->categoria);
