@@ -1203,7 +1203,7 @@ chamadaAdicionar    : VETOR_ADICIONAR A_PARENTESE expressao VIRGULA expressao F_
 
                             $$ = createRecord(strdup(""), NULL);
                         }
-                        else if (!tipos_compativeis(tipoVetor->subtipo, tipoValor)) {
+                        else if (!tipos_compativeis(tipoVetor->subtipo, tipoValor, CHAMADA_TYPECHECK)) {
                             printErro(
                                 ERRO_SEMANTICO,
                                 yylineno,
