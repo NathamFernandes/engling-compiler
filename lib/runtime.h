@@ -7,6 +7,15 @@
 #include <math.h>
 #include "vetor.h"
 
+typedef struct RegistroVetor {
+    Vetor* vetor;
+    struct RegistroVetor* proximo;
+} 
+RegistroVetor;
+
+void vetor_registrar(Vetor* vetor);
+void vetor_liberar_todos(void);
+
 //typedef struct {
 //    void *dados;
 //    int tamanho;

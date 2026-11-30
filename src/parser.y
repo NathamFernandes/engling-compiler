@@ -169,7 +169,7 @@ programa    : cabecalho subprogramas instrucoes {
                 if (totalErros() == 0) {
                     // concatena os códigos de "cabecalho", "subprogramas" e "instrucoes"
                     char *temp_final = cat("#include \"runtime.h\"\n\n", $1->code, "\n", $2->code, "\n");
-                    char *codigo_final = cat(temp_final, "int main() {\n", $3->code, "};", "");
+                    char *codigo_final = cat(temp_final, "int main() {\n", $3->code, "vetor_liberar_todos();", "};");
                     // se o arquivo de saida não for um ponteiro null, cospe o C simplificado no arquivo
                     // se for null, ai só faz um printf no console mesmo do C simplificado
                     if (arquivo_saida != NULL) {
@@ -813,13 +813,36 @@ declaracao          : tipo ID                                              {
                                 $$->code = strdup("");
                             }
                             else {
-                                $$->code = cat(
+                                char *declacao = cat(
                                     "Vetor *",
                                     $2,
                                     " = vetor_criar(sizeof(",
                                     (char *)tipoElemento,
-                                    "))"
+                                    "));"
                                 );
+
+                                //char *registro = cat(
+                                //    declacao,
+                                //    "vetor_registrar(",
+                                //    $2,
+                                //    ")",
+                                //    ""
+                                //);
+                                $$->code = cat(
+                                    declacao,
+                                    "vetor_registrar(",
+                                    $2,
+                                    ")",
+                                    ""
+                                );
+
+                                //$$->code = cat(
+                                //    "Vetor *",
+                                //    $2,
+                                //    " = vetor_criar(sizeof(",
+                                //    (char *)tipoElemento,
+                                //    "))"
+                                //);
                                 $$->type = clonar_tipo($1->type);
                             }
                         }
