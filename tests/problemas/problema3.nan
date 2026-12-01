@@ -1,0 +1,113 @@
+funcao vetor<vetor<decimal>> lerMatriz(inteiro linhas, inteiro colunas) {
+    vetor<vetor<decimal>> matriz;
+
+    para (inteiro i = 0; i < linhas; i++) {
+        vetor<decimal> linha;
+
+        para (inteiro j = 0; j < colunas; j++) {
+            decimal valor;
+            entrada(valor);
+            adicionar(linha, valor);
+        };
+
+        adicionar(matriz, linha);
+    };
+
+    retorne matriz;
+};
+
+procedimento imprimirMatriz(vetor<vetor<decimal>> matriz, inteiro linhas, inteiro colunas) {
+    para (inteiro i = 0; i < linhas; i++) {
+        para (inteiro j = 0; j < colunas; j++) {
+            saida(matriz[i][j], " ");
+        };
+        saida("\n");
+    };
+};
+
+funcao vetor<vetor<decimal>> somarMatrizes(vetor<vetor<decimal>> matrizA, vetor<vetor<decimal>> matrizB, inteiro linhas, inteiro colunas) {
+    vetor<vetor<decimal>> resultado;
+
+    para (inteiro i = 0; i < linhas; i++) {
+        vetor<decimal> linha;
+
+        para (inteiro j = 0; j < colunas; j++) {
+            decimal soma = matrizA[i][j] + matrizB[i][j];
+            adicionar(linha, soma);
+        };
+
+        adicionar(resultado, linha);
+    };
+
+    retorne resultado;
+};
+
+funcao vetor<vetor<decimal>> multiplicarMatrizes(vetor<vetor<decimal>> matrizA, vetor<vetor<decimal>> matrizB, inteiro linhasA, inteiro colunasA, inteiro colunasB) {
+    vetor<vetor<decimal>> resultado;
+
+    para (inteiro i = 0; i < linhasA; i++) {
+        vetor<decimal> linha;
+
+        para (inteiro j = 0; j < colunasB; j++) {
+            decimal acumulador = 0.0;
+
+            para (inteiro k = 0; k < colunasA; k++) {
+                acumulador = acumulador + (matrizA[i][k] * matrizB[k][j]);
+            };
+
+            adicionar(linha, acumulador);
+        };
+
+        adicionar(resultado, linha);
+    };
+
+    retorne resultado;
+};
+
+saida("Insira o numero de linhas e colunas da primeira matriz:\n");
+inteiro linhas_a;
+inteiro colunas_a;
+entrada(linhas_a, colunas_a);
+
+se (linhas_a <= 0 || colunas_a <= 0) {
+    saida("Dimensoes invalidas para a primeira matriz!");
+    encerrar();
+};
+
+saida("Insira os elementos da primeira matriz:\n");
+vetor<vetor<decimal>> matriz_a = lerMatriz(linhas_a, colunas_a);
+
+saida("\nInsira o numero de linhas e colunas da segunda matriz:\n");
+inteiro linhas_b;
+inteiro colunas_b;
+entrada(linhas_b, colunas_b);
+
+se (linhas_b <= 0 || colunas_b <= 0) {
+    saida("Dimensoes invalidas para a segunda matriz!");
+    encerrar();
+};
+
+saida("Insira os elementos da segunda matriz:\n");
+vetor<vetor<decimal>> matriz_b = lerMatriz(linhas_b, colunas_b);
+
+saida("\nPrimeira matriz:\n");
+imprimirMatriz(matriz_a, linhas_a, colunas_a);
+
+saida("\nSegunda matriz:\n");
+imprimirMatriz(matriz_b, linhas_b, colunas_b);
+
+saida("\nResultado da soma:\n");
+se (linhas_a == linhas_b && colunas_a == colunas_b) {
+    vetor<vetor<decimal>> resultado_soma = somarMatrizes(matriz_a, matriz_b, linhas_a, colunas_a);
+    imprimirMatriz(resultado_soma, linhas_a, colunas_a);
+} senao {
+    saida("Nao e possivel realizar a soma: as matrizes possuem dimensoes diferentes.\n");
+};
+
+saida("\nResultado do produto:\n");
+se (colunas_a == linhas_b) {
+    vetor<vetor<decimal>> resultado_produto = multiplicarMatrizes(matriz_a, matriz_b, linhas_a, colunas_a, colunas_b);
+    imprimirMatriz(resultado_produto, linhas_a, colunas_b);
+} senao {
+    saida("Nao e possivel realizar o produto: o numero de colunas da primeira matriz difere do numero de linhas da segunda.\n");
+};

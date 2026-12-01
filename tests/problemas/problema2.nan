@@ -8,11 +8,11 @@ inteiro intervalo_76_100 = 0;
 entrada(numero);
 
 enquanto (numero >= 0) {
-    se (A) {
+    se (0 <= numero && numero <= 25) {
         intervalo_0_25++;
-    } senaose (B) {
+    } senaose (26 <= numero && numero <= 50) {
         intervalo_26_50++;
-    } senaose (C) {
+    } senaose (51 <= numero && numero <= 75) {
         intervalo_51_75++;
     } senaose (76 <= numero && numero <= 100) {
         intervalo_76_100++;

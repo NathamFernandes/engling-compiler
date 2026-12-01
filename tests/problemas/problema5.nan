@@ -1,0 +1,29 @@
+funcao inteiro mdc(inteiro n, inteiro m) {
+    se (m % n == 0) {
+        retorne n;
+    };
+
+    se (n % m == 0) {
+        retorne m;
+    };
+
+    se (m > n) {
+        retorne mdc(n, m % n);
+    } senao {
+        retorne mdc(m, n % m);
+    };
+};
+
+inteiro n;
+inteiro m;
+
+saida("Digite dois numeros naturais estritamente positivos (n e m):\n");
+entrada(n, m);
+
+se (n <= 0 || m <= 0) {
+    saida("Os numeros devem ser estritamente positivos.\n");
+    encerrar();
+};
+
+inteiro r = mdc(n, m);
+saida("MDC(", n, ", ", m, ") = ", r, "\n");

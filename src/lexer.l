@@ -66,11 +66,8 @@ ID          {CARACTER}({CARACTER}|{DIGITO})*
 "senaose"                   { return SENAO_SE_TOK; }
 "para"                      { return PARA_TOK; }
 "enquanto"                  { return ENQUANTO_TOK; }
-"escolha"                   { return ESCOLHA_TOK; }
-"caso"                      { return CASO_TOK; }
 "pare"                      { return PARE_TOK; }
 "continue"                  { return CONTINUE_TOK; }
-"padrao"                    { return PADRAO_TOK; }
 
 "{"                         { return A_CHAVE; }
 "}"                         { return F_CHAVE; }
@@ -103,7 +100,6 @@ ID          {CARACTER}({CARACTER}|{DIGITO})*
 ">"                         { return MAIOR; }
 
 ","                         { return VIRGULA; }
-":"                         { return DOIS_PONTOS; }
 ";"                         { return TERMINADOR; }
 "."                         { return PONTO; }
 

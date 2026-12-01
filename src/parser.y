@@ -135,8 +135,8 @@ static bool simboloConstante(record *r) {
 // declaração de tokens de controle de fluxo
 %token SE_TOK           SENAO_TOK       SENAO_SE_TOK
 %token PARA_TOK         ENQUANTO_TOK    PARE_TOK
-%token ESCOLHA_TOK      CASO_TOK        RETORNE_TOK
-%token CONTINUE_TOK     PADRAO_TOK  
+%token RETORNE_TOK
+%token CONTINUE_TOK       
 
 // declaração de tokens de operadores aritméticos
 %token OPERADOR_INCREMENTO      OPERADOR_DECREMENTO
@@ -155,7 +155,7 @@ static bool simboloConstante(record *r) {
 %token OPERADOR_MAIOR_IGUAL  
 
 // declaração de tokens de pontuação
-%token VIRGULA      DOIS_PONTOS     TERMINADOR    
+%token VIRGULA     TERMINADOR    
 %token PONTO
 
 // declaração de tokens de agrupamento/escopo
@@ -562,7 +562,6 @@ instrucoes  :                                   { $$ = createRecord(strdup(""), 
 instrucao   : declaracao            { $$ = $1; } 
             | atribuicao            { $$ = $1; }
             | condicionalSe         { $$ = $1; }
-            | condicionalCaso       {}
             | lacoPara              { $$ = $1; }
             | lacoEnquanto          { $$ = $1; }
             | chamadaSubprograma    { $$ = $1; }
@@ -576,46 +575,25 @@ atribuicao          : inicializacao       { $$ = $1; }
                     ;
 
 inicializacao : declaracao OPERADOR_ATRIBUICAO expressao  {
-    /* Exemplo usado nos comentários:   inteiro idade = 20;
-     *
-     * Quando esta ação roda, o parser já reconheceu a linha inteira:
-     *   $1 = record de 'declaracao'  -> code: "int idade"  | type: T_INTEIRO
-     *   $2 = o token '='             -> não carrega valor, por isso não é usado
-     *   $3 = record de 'expressao'   -> code: "20"         | type: T_INTEIRO */
-
     bool tiposCompativeis = tipos_compativeis($1->type, $3->type, ATRIBUICAO_TYPECHECK);
-    /* Pergunta: "um valor do tipo $3 pode ser guardado numa variável do tipo $1?"
-     * A ordem importa: (destino, origem), e a função é direcional.
-     *   inteiro idade = 20;      -> (inteiro, inteiro)   -> true
-     *   flutuante f = 20;        -> (flutuante, inteiro) -> true  (inteiro vira flutuante)
-     *   inteiro n = 1.5;         -> (inteiro, flutuante) -> false (perderia a parte decimal)
-     *   inteiro n = "texto";     -> (inteiro, texto)     -> false
-     * O 'bool' exige #include <stdbool.h> no prólogo do parser.y. */
 
     if (!tiposCompativeis) {
-        /* Só entra aqui nos exemplos "false" acima, como  inteiro n = 1.5; */
         printErro(ERRO_SEMANTICO, yylineno, "Tipos incompativeis na atribuicao.");
-        /* Imprime algo como "erro semântico na linha 7: Tipos incompativeis..."
-         * e incrementa o contador de erros. A análise continua para achar outros
-         * erros, mas, no fim, o programa vê totalErros() > 0 e não gera o C. */
+    }
+
+    if ($1->type != NULL && $1->type->categoria == T_VETOR) {
+        char *pos_igual = strstr($1->code, " = ");
+        if (pos_igual != NULL) {
+            *pos_igual = '\0';
+        }
     }
 
     $$ = createRecord(cat($1->code, " = ", $3->code, "", ""), NULL);
-    /* Monta o código C da inicialização juntando os pedaços:
-     *   "int idade" + " = " + "20"   ->   "int idade = 20"
-     * O ';' não entra aqui: quem o acrescenta é a regra 'instrucoes'.
-     * O 2º argumento é NULL porque uma atribuição não é uma expressão, ou seja,
-     * não tem tipo para repassar. Quem usa o resultado só precisa do código. */
 
     freeRecord($1);
-    /* Libera o record de "int idade". O cat() já copiou o texto para a string
-     * nova do $$, então o original não é mais necessário. */
-
     freeRecord($3);
-    /* Libera o record de "20", pelo mesmo motivo. */
 }
 ;
-                        ;
 
 variavel
     : ID                                            {
@@ -1074,12 +1052,6 @@ senaoOpcional :                                  { $$ = createRecord(strdup(""),
                     freeRecord($4);
                 }
               ;
-                    ;
-
-condicionalCaso     : ESCOLHA_TOK A_PARENTESE expressao F_PARENTESE A_CHAVE listaCasos PADRAO_TOK DOIS_PONTOS instrucoes F_CHAVE {} ;
-
-listaCasos          :                                                       {}
-                    | listaCasos CASO_TOK expressao DOIS_PONTOS instrucoes  {} 
                     ;
 
 lacoPara            : PARA_TOK A_PARENTESE 

@@ -8,8 +8,9 @@ TEST_DIR  = tests
 C_OUT_DIR = $(TEST_DIR)/c_gerado
 BIN_DIR   = $(BUILD_DIR)/bin
 
-TARGET   = $(BUILD_DIR)/compiler
-LIB_SRCS = $(wildcard $(LIB_DIR)/*.c)
+TARGET       = $(BUILD_DIR)/compiler
+LIB_SRCS     = $(wildcard $(LIB_DIR)/*.c)
+RUNTIME_SRCS = $(LIB_DIR)/vetor.c $(LIB_DIR)/runtime.c
 
 LEX_C  = $(BUILD_DIR)/lex.yy.c
 YACC_C = $(BUILD_DIR)/y.tab.c
@@ -39,7 +40,7 @@ compile: $(TARGET)
 	$(eval ARQ_PATH := $(shell find $(TEST_DIR) -path $(C_OUT_DIR) -prune -o -name "$(ARG)" -print | head -n 1))
 	@if [ -z "$(ARQ_PATH)" ]; then echo "Erro: '$(ARG)' nao encontrado em $(TEST_DIR)/"; exit 1; fi
 	./$(TARGET) $(ARQ_PATH) $(C_OUT_DIR)/$(NOME).c
-	$(CC) -I$(LIB_DIR) $(C_OUT_DIR)/$(NOME).c -o $(BIN_DIR)/$(NOME) -lm
+	$(CC) -I$(LIB_DIR) $(C_OUT_DIR)/$(NOME).c $(RUNTIME_SRCS) -o $(BIN_DIR)/$(NOME) -lm
 
 %:
 	@:

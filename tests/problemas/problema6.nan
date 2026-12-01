@@ -1,0 +1,126 @@
+funcao inteiro criarNo(vetor<inteiro> chaves, vetor<inteiro> esq, vetor<inteiro> dir, inteiro valor) {
+    adicionar(chaves, valor);
+    adicionar(esq, -1);
+    adicionar(dir, -1);
+
+    retorne #chaves - 1;
+};
+
+funcao inteiro inserirNo(vetor<inteiro> chaves, vetor<inteiro> esq, vetor<inteiro> dir, inteiro raiz, inteiro valor) {
+    se (raiz == -1) {
+        retorne criarNo(chaves, esq, dir, valor);
+    };
+
+    se (valor <= chaves[raiz]) {
+        esq[raiz] = inserirNo(chaves, esq, dir, esq[raiz], valor);
+    } senao {
+        dir[raiz] = inserirNo(chaves, esq, dir, dir[raiz], valor);
+    };
+
+    retorne raiz;
+};
+
+procedimento encontrarMinimo(vetor<inteiro> chaves, vetor<inteiro> esq, inteiro raiz) {
+    se (raiz == -1) {
+        saida("Arvore vazia.\n");
+        retorne;
+    };
+
+    inteiro atual = raiz;
+    inteiro nivel = 0;
+
+    enquanto (esq[atual] != -1) {
+        atual = esq[atual];
+        nivel++;
+    };
+
+    saida("Chave minima: ", chaves[atual], " (nivel ", nivel, ")\n");
+};
+
+procedimento encontrarMaximo(vetor<inteiro> chaves, vetor<inteiro> dir, inteiro raiz) {
+    se (raiz == -1) {
+        saida("Arvore vazia.\n");
+        retorne;
+    };
+
+    inteiro atual = raiz;
+    inteiro nivel = 0;
+
+    enquanto (dir[atual] != -1) {
+        atual = dir[atual];
+        nivel++;
+    };
+
+    saida("Chave maxima: ", chaves[atual], " (nivel ", nivel, ")\n");
+};
+
+procedimento imprimirNivelANivel(vetor<inteiro> chaves, vetor<inteiro> esq, vetor<inteiro> dir, inteiro raiz) {
+    se (raiz == -1) {
+        saida("Arvore vazia.\n");
+        retorne;
+    };
+
+    vetor<inteiro> filaNos;
+    vetor<inteiro> filaNiveis;
+
+    adicionar(filaNos, raiz);
+    adicionar(filaNiveis, 0);
+
+    inteiro inicio = 0;
+    inteiro nivelAtual = 0;
+
+    saida("Nivel 0: ");
+
+    enquanto (inicio < #filaNos) {
+        inteiro idxNo = filaNos[inicio];
+        inteiro niv = filaNiveis[inicio];
+        inicio++;
+
+        se (niv > nivelAtual) {
+            nivelAtual = niv;
+            saida("\nNivel ", nivelAtual, ": ");
+        };
+
+        saida(chaves[idxNo], " ");
+
+        se (esq[idxNo] != -1) {
+            adicionar(filaNos, esq[idxNo]);
+            adicionar(filaNiveis, niv + 1);
+        };
+
+        se (dir[idxNo] != -1) {
+            adicionar(filaNos, dir[idxNo]);
+            adicionar(filaNiveis, niv + 1);
+        };
+    };
+
+    saida("\n");
+};
+
+vetor<inteiro> chaves;
+vetor<inteiro> esq;
+vetor<inteiro> dir;
+inteiro raiz = -1;
+
+inteiro qtd;
+saida("Quantos valores deseja inserir na ABB?\n");
+entrada(qtd);
+
+se (qtd <= 0) {
+    saida("Quantidade invalida.\n");
+    encerrar();
+};
+
+saida("Digite os ", qtd, " valores inteiros:\n");
+para (inteiro i = 0; i < qtd; i++) {
+    inteiro val;
+    entrada(val);
+    raiz = inserirNo(chaves, esq, dir, raiz, val);
+};
+
+saida("\n");
+encontrarMinimo(chaves, esq, raiz);
+encontrarMaximo(chaves, dir, raiz);
+
+saida("\nArvore nivel a nivel:\n");
+imprimirNivelANivel(chaves, esq, dir, raiz);
