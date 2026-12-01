@@ -408,8 +408,47 @@ funcao  : FUNCAO tipo ID A_PARENTESE
          }
        ;
 
-procedimento : PROCEDIMENTO ID A_PARENTESE parametros F_PARENTESE A_CHAVE instrucoes F_CHAVE {
-                   $$ = createRecord(strdup(""), criar_tipo(T_ERRO, NULL, NULL));
+procedimento : PROCEDIMENTO ID A_PARENTESE
+               {
+                   simbolo *sym_proc = buscar_simbolo(hash_table, pilha_escopos, $2);
+
+                   if (sym_proc != NULL) {
+                       printErro(ERRO_SEMANTICO, yylineno, "procedimento '%s' já declarado na linha %d.", $2, sym_proc->linha_declaracao);
+                   } else {
+                       Tipo *t_vazio = criar_tipo(T_VAZIO, NULL, NULL);
+                       inserir_simbolo(hash_table, pilha_escopos, $2, t_vazio, CAT_PROCEDIMENTO, yylineno);
+                       liberar_tipo(t_vazio);
+                   }
+
+                   char escopo_proc[64];
+                   snprintf(escopo_proc, sizeof(escopo_proc), "proc_%s", $2);
+                   push(pilha_escopos, escopo_proc);
+
+                   tipo_retorno_atual = criar_tipo(T_VAZIO, NULL, NULL);
+                   funcao_teve_retorno = false;
+               }
+               parametros F_PARENTESE A_CHAVE
+               {
+                   simbolo *sym_proc = buscar_simbolo(hash_table, pilha_escopos, $2);
+
+                   if (sym_proc != NULL && sym_proc->params == NULL) {
+                       sym_proc->params = $5->params;
+                       $5->params = NULL;
+                   }
+               }
+               instrucoes F_CHAVE
+               {
+                   char *cabecalho_proc = cat("void ", $2, "(", $5->code, ") {\n");
+                   $$ = createRecord(cat(cabecalho_proc, $9->code, "}", "", ""), NULL);
+
+                   pop(pilha_escopos);
+                   liberar_tipo(tipo_retorno_atual);
+                   tipo_retorno_atual = NULL;
+
+                   free(cabecalho_proc);
+                   free($2);
+                   freeRecord($5);
+                   freeRecord($9);
                }
              ;
 
@@ -1033,7 +1072,7 @@ lacoEnquanto        : ENQUANTO_TOK A_PARENTESE expressao F_PARENTESE A_CHAVE
                     ;
 
 chamadaSubprograma
-    : ID A_PARENTESE parametrosChamada F_PARENTESE {
+    : ID A_PARENTESE listaExpressoesOpcional F_PARENTESE {
         $$ = createRecord(strdup(""), NULL);
         simbolo *sym = buscar_simbolo(hash_table, pilha_escopos, $1);
 
@@ -1103,19 +1142,29 @@ retorno : RETORNE_TOK expressao {
 
             if (tipo_retorno_atual == NULL) {
                 printErro(ERRO_SEMANTICO, yylineno, "comando 'retorne' fora de uma função.");
-                goto fim_retorno;
-            }
-
-            if (!tipos_compativeis(tipo_retorno_atual, $2->type, FUNCAO_TYPECHECK)) {
+            } else if (tipo_retorno_atual->categoria == T_VAZIO) {
+                printErro(ERRO_SEMANTICO, yylineno, "procedimento não deve retornar valor.");
+            } else if (!tipos_compativeis(tipo_retorno_atual, $2->type, FUNCAO_TYPECHECK)) {
                 printErro(ERRO_SEMANTICO, yylineno, "tipo de retorno incompatível com o tipo da função.");
-                goto fim_retorno;
+            } else {
+                free($$->code);
+                $$->code = cat("return ", $2->code, "", "", "");
             }
 
-            free($$->code);
-            $$->code = cat("return ", $2->code, "", "", "");
-
-        fim_retorno:
             freeRecord($2);
+        }
+        | RETORNE_TOK {
+            $$ = createRecord(strdup(""), NULL);
+            funcao_teve_retorno = true;
+
+            if (tipo_retorno_atual == NULL) {
+                printErro(ERRO_SEMANTICO, yylineno, "comando 'retorne' fora de um subprograma.");
+            } else if (tipo_retorno_atual->categoria != T_VAZIO) {
+                printErro(ERRO_SEMANTICO, yylineno, "função deve retornar um valor.");
+            } else {
+                free($$->code);
+                $$->code = strdup("return");
+            }
         }
         ;
 
@@ -1478,7 +1527,11 @@ int main(int argc, char **argv) {
     if (arquivo_saida) 
         fclose(arquivo_saida);
 
-    return res;
+    if (res != 0 || totalErros() > 0) {
+        return 1;
+    }
+
+    return 0;
 }
 
 // função de erro padrão de sintaxe, acho que não está sendo utilizada,
