@@ -588,7 +588,14 @@ inicializacao : declaracao OPERADOR_ATRIBUICAO expressao  {
         }
     }
 
-    $$ = createRecord(cat($1->code, " = ", $3->code, "", ""), NULL);
+    if ($1->type != NULL && $1->type->categoria == T_TEXTO &&
+        $3->type != NULL && $3->type->categoria == T_CARACTER) {
+        char *conv = cat("strdup((char[]){", $3->code, ", '\\0'})", "", "");
+        $$ = createRecord(cat($1->code, " = ", conv, "", ""), NULL);
+        free(conv);
+    } else {
+        $$ = createRecord(cat($1->code, " = ", $3->code, "", ""), NULL);
+    }
 
     freeRecord($1);
     freeRecord($3);
@@ -1372,9 +1379,17 @@ expressaoAditiva
             printErro(ERRO_SEMANTICO, yylineno, "tipos incompatíveis na operação de soma.");
             $$ = createRecord(strdup(""), res);
         } else if (res->categoria == T_TEXTO) {
-            // Concatenação de texto/caracter
-            char *cod = cat("concat_texto(", $1->code, ", ", $3->code, ")");
+            char *op1 = ($1->type->categoria == T_CARACTER)
+                ? cat("strdup((char[]){", $1->code, ", '\\0'})", "", "")
+                : strdup($1->code);
+            char *op2 = ($3->type->categoria == T_CARACTER)
+                ? cat("strdup((char[]){", $3->code, ", '\\0'})", "", "")
+                : strdup($3->code);
+
+            char *cod = cat("concat_texto(", op1, ", ", op2, ")");
             $$ = createRecord(cod, res);
+            free(op1);
+            free(op2);
         } else {
             $$ = createRecord(cat($1->code, " + ", $3->code, "", ""), res);
         }

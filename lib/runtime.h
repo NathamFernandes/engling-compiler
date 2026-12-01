@@ -15,6 +15,7 @@ RegistroVetor;
 
 void vetor_registrar(Vetor* vetor);
 void vetor_liberar_todos(void);
+char* concat_texto(const char* a, const char* b);
 
 //typedef struct {
 //    void *dados;

@@ -1,16 +1,18 @@
-funcao inteiro mdc(inteiro n, inteiro m) {
+procedimento mdc(inteiro n, inteiro m, vetor<inteiro> r) {
     se (m % n == 0) {
-        retorne n;
+        r[0] = n;
+        retorne;
     };
 
     se (n % m == 0) {
-        retorne m;
+        r[0] = m;
+        retorne;
     };
 
     se (m > n) {
-        retorne mdc(n, m % n);
+        mdc(n, m % n, r);
     } senao {
-        retorne mdc(m, n % m);
+        mdc(m, n % m, r);
     };
 };
 
@@ -25,5 +27,8 @@ se (n <= 0 || m <= 0) {
     encerrar();
 };
 
-inteiro r = mdc(n, m);
-saida("MDC(", n, ", ", m, ") = ", r, "\n");
+vetor<inteiro> r;
+adicionar(r, 0);
+
+mdc(n, m, r);
+saida("MDC(", n, ", ", m, ") = ", r[0], "\n");
