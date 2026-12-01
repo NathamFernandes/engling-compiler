@@ -68,6 +68,19 @@ static bool simboloConstante(record *r) {
     return false;
 }
 
+//const char *tipo_para_c(Tipo *tipo) {
+//    if (tipo == NULL) return "void";
+//
+//    switch (tipo->categoria) {
+//        case T_INTEIRO:   return "int";
+//        case T_FLUTUANTE: return "float";
+//        case T_DECIMAL:   return "double";
+//        case T_CARACTER:  return "char";
+//        case T_BOOLEANO:  return "int";
+//        default:          return NULL;
+//    }
+//}
+
 %}
 
 // acho que essa union é como uma capsula que armazena o valor atual
@@ -99,6 +112,8 @@ static bool simboloConstante(record *r) {
 %type <rec> novoTipoUsuario tipoUsuarioDeclaracoes
 %type <rec> parametrosChamada chamadaSubprograma subprograma funcao procedimento
 %type <rec> lacoEnquanto lacoPara controle retorno parametros 
+%type <rec> chamadaAdicionar
+
 // declaração dos Types (LHS) que são apenas strings
 %type <sValue> operadorRelacional operadorUnario
 
@@ -115,7 +130,7 @@ static bool simboloConstante(record *r) {
 %token TIPO_DEQUE   TIPO_CONJUNTO 
 
 // declaração de token de tipo estruturado
-%token TIPO_VETOR
+%token TIPO_VETOR   VETOR_ADICIONAR
 
 // declaração de tokens de controle de fluxo
 %token SE_TOK           SENAO_TOK       SENAO_SE_TOK
@@ -158,7 +173,7 @@ programa    : cabecalho subprogramas instrucoes {
                 if (totalErros() == 0) {
                     // concatena os códigos de "cabecalho", "subprogramas" e "instrucoes"
                     char *temp_final = cat("#include \"runtime.h\"\n\n", $1->code, "\n", $2->code, "\n");
-                    char *codigo_final = cat(temp_final, "int main() {\n", $3->code, "};", "");
+                    char *codigo_final = cat(temp_final, "int main() {\n", $3->code, "vetor_liberar_todos();", "};");
                     // se o arquivo de saida não for um ponteiro null, cospe o C simplificado no arquivo
                     // se for null, ai só faz um printf no console mesmo do C simplificado
                     if (arquivo_saida != NULL) {
@@ -553,6 +568,7 @@ instrucao   : declaracao            { $$ = $1; }
             | chamadaSubprograma    { $$ = $1; }
             | controle              { $$ = $1; }
             | retorno               { $$ = $1; }
+            | chamadaAdicionar      { $$ = $1; }
             ;
 
 atribuicao          : inicializacao       { $$ = $1; }
@@ -690,7 +706,49 @@ variavel
             freeRecord($1);
         }
     }
-    | variavel A_COLCHETE expressao F_COLCHETE      {}
+    | variavel A_COLCHETE expressao F_COLCHETE      
+    {
+        if ($1->type->categoria != T_VETOR) {
+            printErro(ERRO_SEMANTICO, yylineno, "indexacao aplicada a uma variavel que nao e vetor.");
+        }
+        else if ($3->type->categoria != T_INTEIRO) {
+            printErro(ERRO_SEMANTICO, yylineno, "indice de vetor deve ser do tipo inteiro.");
+        }
+        else {
+            //char *codigo = cat($1->code, "[", $3->code, "]", "");
+            Tipo *tipoElemento = clonar_tipo($1->type->subtipo);
+            const char* tipoC = tipo_para_c(tipoElemento);
+
+            char *acesso = cat(
+                "*((",
+                tipoC,
+                "*)vetor_obter(",
+                "",
+                ""
+            );
+
+            char *parte2 = cat(
+                acesso,
+                $1->code,
+                ", ",
+                $3->code,
+                ""
+            );
+
+            char *codigo = cat(
+                parte2,
+                "))",
+                "",
+                "",
+                ""
+            );
+
+            $$ = createRecord(codigo, tipoElemento);
+        }
+
+        freeRecord($1);
+        freeRecord($3);
+    }
     ;
 
 apenasAtribuicao : variavel OPERADOR_ATRIBUICAO expressao            {
@@ -838,8 +896,57 @@ declaracao          : tipo ID                                              {
                         free($$->code);
                         liberar_tipo($$->type);
 
-                        $$->code = cat($1->code, " ", $2, "", "");
-                        $$->type = clonar_tipo($1->type);
+                        if ($1->type->categoria == T_VETOR) {
+                            const char *tipoElemento = tipo_para_c($1->type->subtipo);
+
+                            if (tipoElemento == NULL) {
+                                printErro(ERRO_SEMANTICO, yylineno, "tipo de elemento nao suportado pelo vetor.");
+
+                                $$->type = criar_tipo(T_ERRO, NULL, NULL);
+                                $$->code = strdup("");
+                            }
+                            else {
+                                char *declacao = cat(
+                                    "Vetor *",
+                                    $2,
+                                    " = vetor_criar(sizeof(",
+                                    (char *)tipoElemento,
+                                    "));"
+                                );
+
+                                //char *registro = cat(
+                                //    declacao,
+                                //    "vetor_registrar(",
+                                //    $2,
+                                //    ")",
+                                //    ""
+                                //);
+                                $$->code = cat(
+                                    declacao,
+                                    "vetor_registrar(",
+                                    $2,
+                                    ")",
+                                    ""
+                                );
+
+                                //$$->code = cat(
+                                //    "Vetor *",
+                                //    $2,
+                                //    " = vetor_criar(sizeof(",
+                                //    (char *)tipoElemento,
+                                //    "))"
+                                //);
+                                $$->type = clonar_tipo($1->type);
+                            }
+                        }
+                        else {
+                            $$->code = cat($1->code, " ", $2, "", "");
+
+                            $$->type = clonar_tipo($1->type);
+                        }
+
+                        //$$->code = cat($1->code, " ", $2, "", "");
+                        //$$->type = clonar_tipo($1->type);
                         
                     fim_declaracao:
                         freeRecord($1);
@@ -1112,6 +1219,69 @@ chamadaSubprograma
     }
     ;
 
+chamadaAdicionar    : VETOR_ADICIONAR A_PARENTESE expressao VIRGULA expressao F_PARENTESE {
+                        Tipo* tipoVetor = $3->type;
+                        Tipo* tipoValor = $5->type;
+
+                        if (tipoVetor->categoria == T_ERRO || tipoValor == T_ERRO) {
+                            $$ = createRecord(strdup(""), NULL);
+                        }
+                        else if (tipoVetor->categoria != T_VETOR) {
+                            printErro(
+                                ERRO_SEMANTICO,
+                                yylineno,
+                                "primeiro argumento de adicionar deve ser um vetor."
+                            );
+
+                            $$ = createRecord(strdup(""), NULL);
+                        }
+                        else if (!tipos_compativeis(tipoVetor->subtipo, tipoValor, CHAMADA_TYPECHECK)) {
+                            printErro(
+                                ERRO_SEMANTICO,
+                                yylineno,
+                                "tipo do elemento incompativel com o vetor."
+                            );
+                            $$ = createRecord(strdup(""), NULL);
+                        }
+                        else {
+                            const char* tipoC = tipo_para_c(tipoVetor->subtipo);
+
+                            if (tipoC == NULL) {
+                                printErro(
+                                    ERRO_SEMANTICO,
+                                    yylineno,
+                                    "tipo de elemento nao suportado em adicionar."
+                                );
+
+                                $$ = createRecord(strdup(""), NULL);
+                            }
+                            else {
+                                char *codigo = cat(
+                                    "if (!vetor_inserir(",
+                                    $3->code,
+                                    ", &(",
+                                    (char *)tipoC,
+                                    "){"
+                                );
+
+                                char *aux = cat(
+                                    codigo,
+                                    $5->code,
+                                    "})) { fprintf(stderr, \"Erro ao adicionar elemento ao vetor.\\n\"); exit(EXIT_FAILURE); }",
+                                    "",
+                                    ""
+                                );
+
+                                free(codigo);
+
+                                $$ = createRecord(aux, NULL); 
+                            }
+                        }
+                        
+                        freeRecord($3);
+                        freeRecord($5);
+                    }
+
 controle            : PARE_TOK      {
                         if (lacos.topo == 0) {
                             printErro(ERRO_SEMANTICO, yylineno, "comando 'pare' fora de um laço.");
@@ -1177,6 +1347,19 @@ expressao
         freeRecord($1);
         freeRecord($3);
     }
+    | expressao OPERADOR_OU expressaoLogicaE                { $$ = NULL; }
+    | OPERADOR_TAMANHO variavel
+      {
+            if ($2->type == NULL || $2->type->categoria != T_VETOR) {
+                printErro(ERRO_SEMANTICO, yylineno, "O operador '#' só pode ser usado em coleções.");
+                $$ = createRecord(strdup("0"), criar_tipo(T_ERRO, NULL, NULL));
+            }
+            else {
+                $$ = createRecord(cat("vetor_tamanho(", $2->code, ")", "", ""), criar_tipo(T_INTEIRO, NULL, NULL));
+            }
+            
+            freeRecord($2);
+      }
     ;
     
 expressaoLogicaE
@@ -1354,9 +1537,9 @@ expressaoUnaria
     ;
 
 operadorUnario
-    : OPERADOR_SUBTRACAO                                    { $$ = NULL; }
-    | OPERADOR_NEGACAO                                      { $$ = NULL; }
-    | OPERADOR_TAMANHO                                      { $$ = NULL; }
+    : OPERADOR_SUBTRACAO                                    { $$ = strdup("-"); }
+    | OPERADOR_NEGACAO                                      { $$ = strdup("!"); }
+    | OPERADOR_TAMANHO                                      { $$ = strdup("#"); }
     ;
 
 expressaoPosfixa
@@ -1476,11 +1659,16 @@ tipoEscalar         : TIPO_INTEIRO      { $$ = createRecord(strdup("int"), criar
                     ;
 
 tipoDimensional     : TIPO_VETOR MENOR tipo MAIOR {
-                        Tipo *t_vetor = criar_tipo(T_VETOR, NULL, clonar_tipo($3->type));
-                        char *cod_c = cat($3->code, "*", "", "", "");
+                        Tipo *tipo_vetor = criar_tipo(T_VETOR, NULL, clonar_tipo($3->type));
 
-                        $$ = createRecord(cod_c, t_vetor);
+                        $$ = createRecord(strdup("Vetor*"), tipo_vetor);
+
                         freeRecord($3);
+                        //Tipo *t_vetor = criar_tipo(T_VETOR, NULL, clonar_tipo($3->type));
+                        //char *cod_c = cat($3->code, "*", "", "", "");
+
+                        //$$ = createRecord(cod_c, t_vetor);
+                        //freeRecord($3);
                     }
                     ;
 
