@@ -18,6 +18,9 @@
 /* que diz qual linha está a análise do texto de entrada */
 %option yylineno
 
+%option noinput
+%option nounput
+
 /* macros para regex */
 DIGITO      [0-9]
 CARACTER    [a-zA-Z_]

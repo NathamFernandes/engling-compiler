@@ -146,7 +146,7 @@ void liberar_tipo(Tipo *t) {
     free(t);
 }
 
-const char *tipo_para_c(Tipo *t) {
+char *tipo_para_c(Tipo *t) {
     if (!t) return "void";
     switch (t->categoria) {
         case T_INTEIRO:
@@ -161,7 +161,7 @@ const char *tipo_para_c(Tipo *t) {
     }
 }
 
-const char *especificador_tipo(Tipo *t) {
+char *especificador_tipo(Tipo *t) {
     if (!t) return "";
     switch (t->categoria) {
         case T_INTEIRO:

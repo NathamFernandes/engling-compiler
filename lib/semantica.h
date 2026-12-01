@@ -61,8 +61,8 @@ Tipo *tipo_resultado_aritmetico(Tipo *t1, Tipo *t2, RegraTipo regra);
 void liberar_tipo(Tipo *t);
 
 /* Conversões e Validações Semânticas */
-const char *tipo_para_c(Tipo *t);
-const char *especificador_tipo(Tipo *t);
+char *tipo_para_c(Tipo *t);
+char *especificador_tipo(Tipo *t);
 bool verificarCondicaoBool(record *condicao, const char *construcao, int linha);
 
 /* Gerenciamento de Parâmetros */

@@ -105,7 +105,7 @@ static bool simboloConstante(record *r) {
 %type <rec> tipo tipoCast tipoEscalar tipoDimensional
 %type <rec> expressao expressaoLogicaE expressaoRelacional expressaoAditiva
 %type <rec> expressaoMultiplicativa expressaoExponencial expressaoUnaria
-%type <rec> expressaoPosfixa termo sufixoId listaIndexacao
+%type <rec> expressaoPosfixa termo
 %type <rec> listaExpressoesOpcional listaExpressoes
 %type <rec> instrucao condicionalSe listaSenaoSe senaoOpcional 
 %type <rec> declaracao atribuicao inicializacao apenasAtribuicao cremento variavel
@@ -115,7 +115,7 @@ static bool simboloConstante(record *r) {
 %type <rec> chamadaAdicionar
 
 // declaração dos Types (LHS) que são apenas strings
-%type <sValue> operadorRelacional operadorUnario
+%type <sValue> operadorRelacional 
 
 // declaração de tokens usados em declaracoes
 %token TIPO             CONSTANTE       FUNCAO
@@ -513,7 +513,7 @@ parametrosChamada
         $$->args_end = strdup("");
     }
     | expressao {
-        const char *esp = especificador_tipo($1->type);
+        char *esp = especificador_tipo($1->type);
 
         if ($1->type->categoria != T_ERRO && strlen(esp) == 0) {
             printErro(ERRO_SEMANTICO, yylineno, "tipo invalido para entrada/saida.");
@@ -529,7 +529,7 @@ parametrosChamada
         freeRecord($1);
     }
     | expressao VIRGULA parametrosChamada {
-        const char *esp = especificador_tipo($1->type);
+        char *esp = especificador_tipo($1->type);
 
         if ($1->type->categoria != T_ERRO && strlen(esp) == 0) {
             printErro(ERRO_SEMANTICO, yylineno, "tipo invalido para entrada/saida.");
@@ -717,7 +717,7 @@ variavel
         else {
             //char *codigo = cat($1->code, "[", $3->code, "]", "");
             Tipo *tipoElemento = clonar_tipo($1->type->subtipo);
-            const char* tipoC = tipo_para_c(tipoElemento);
+            char* tipoC = tipo_para_c(tipoElemento);
 
             char *acesso = cat(
                 "*((",
@@ -1223,7 +1223,7 @@ chamadaAdicionar    : VETOR_ADICIONAR A_PARENTESE expressao VIRGULA expressao F_
                         Tipo* tipoVetor = $3->type;
                         Tipo* tipoValor = $5->type;
 
-                        if (tipoVetor->categoria == T_ERRO || tipoValor == T_ERRO) {
+                        if (tipoVetor->categoria == T_ERRO || tipoValor->categoria == T_ERRO) {
                             $$ = createRecord(strdup(""), NULL);
                         }
                         else if (tipoVetor->categoria != T_VETOR) {
@@ -1339,27 +1339,12 @@ retorno : RETORNE_TOK expressao {
         ;
 
 expressao
-    : expressaoLogicaE                                      { $$ = $1; }
-    | expressao OPERADOR_OU expressaoLogicaE                
-    { 
+    : expressaoLogicaE { $$ = $1; }
+    | expressao OPERADOR_OU expressaoLogicaE {
         $$ = createRecord(cat($1->code, " || ", $3->code, "", ""), criar_tipo(T_BOOLEANO, NULL, NULL));
-
         freeRecord($1);
         freeRecord($3);
     }
-    | expressao OPERADOR_OU expressaoLogicaE                { $$ = NULL; }
-    | OPERADOR_TAMANHO variavel
-      {
-            if ($2->type == NULL || $2->type->categoria != T_VETOR) {
-                printErro(ERRO_SEMANTICO, yylineno, "O operador '#' só pode ser usado em coleções.");
-                $$ = createRecord(strdup("0"), criar_tipo(T_ERRO, NULL, NULL));
-            }
-            else {
-                $$ = createRecord(cat("vetor_tamanho(", $2->code, ")", "", ""), criar_tipo(T_INTEIRO, NULL, NULL));
-            }
-            
-            freeRecord($2);
-      }
     ;
     
 expressaoLogicaE
@@ -1524,22 +1509,18 @@ expressaoUnaria
     | OPERADOR_TAMANHO expressaoUnaria {
         CategoriaTipo c = $2->type->categoria;
         if (c == T_ERRO) {
-            $$ = createRecord(strdup(""), criar_tipo(T_ERRO, NULL, NULL));
+            $$ = createRecord(strdup("0"), criar_tipo(T_ERRO, NULL, NULL));
+        } else if (c == T_VETOR) {
+            $$ = createRecord(cat("vetor_tamanho(", $2->code, ")", "", ""), criar_tipo(T_INTEIRO, NULL, NULL));
         } else if (c == T_TEXTO) {
             $$ = createRecord(cat("(int)strlen(", $2->code, ")", "", ""), criar_tipo(T_INTEIRO, NULL, NULL));
         } else {
             printErro(ERRO_SEMANTICO, yylineno, "operador '#' não suportado para este tipo.");
-            $$ = createRecord(strdup(""), criar_tipo(T_ERRO, NULL, NULL));
+            $$ = createRecord(strdup("0"), criar_tipo(T_ERRO, NULL, NULL));
         }
         freeRecord($2);
     }
     | A_PARENTESE tipoCast F_PARENTESE expressaoUnaria { $$ = NULL; }
-    ;
-
-operadorUnario
-    : OPERADOR_SUBTRACAO                                    { $$ = strdup("-"); }
-    | OPERADOR_NEGACAO                                      { $$ = strdup("!"); }
-    | OPERADOR_TAMANHO                                      { $$ = strdup("#"); }
     ;
 
 expressaoPosfixa
@@ -1595,16 +1576,6 @@ termo
         freeRecord($2);
     }
     | NOVO tipo A_PARENTESE listaExpressoesOpcional F_PARENTESE { $$ = NULL; }
-    ;
-
-sufixoId
-    : listaIndexacao                                        { $$ = NULL; }
-    | A_PARENTESE listaExpressoesOpcional F_PARENTESE     { $$ = NULL; }
-    ;
-
-listaIndexacao
-    : A_COLCHETE expressao F_COLCHETE                       { $$ = NULL; }
-    | listaIndexacao A_COLCHETE expressao F_COLCHETE        { $$ = NULL; }
     ;
 
 listaExpressoesOpcional
